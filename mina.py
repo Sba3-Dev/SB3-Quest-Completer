@@ -45,7 +45,7 @@ except ImportError:
     webview = None
 
 APP_NAME = "SB3 Quest Completer"
-VERSION = "0.8.3"
+VERSION = "0.8.4"
 # Set this to the raw URL of the public update.json file in your GitHub repository.
 # Example: https://raw.githubusercontent.com/OWNER/REPO/main/update.json
 UPDATE_MANIFEST_URL = os.getenv(
@@ -430,6 +430,15 @@ def worker_json_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def analytics_client_metadata() -> dict[str, str]:
+    """Non-sensitive client context used only for aggregate analytics."""
+    return {
+        "app_version": VERSION,
+        "platform": sys.platform,
+        "locale": os.getenv("LANG", "")[:16],
+    }
+
+
 def check_saved_discord_session(force_refresh: bool = False) -> tuple[bool, str]:
     session = load_discord_session()
     refresh_token = str(session.get("refresh_token") or "")
@@ -440,6 +449,7 @@ def check_saved_discord_session(force_refresh: bool = False) -> tuple[bool, str]
             "refresh_token": refresh_token,
             "access_token": session.get("access_token") or "",
             "force_refresh": force_refresh,
+            **analytics_client_metadata(),
         })
     except Exception:
         return False, "network"
@@ -447,14 +457,16 @@ def check_saved_discord_session(force_refresh: bool = False) -> tuple[bool, str]
         save_discord_session({"refresh_token": result.get("refresh_token", refresh_token),
                               "access_token": result.get("access_token") or session.get("access_token") or "",
                               "guild_id": DISCORD_GUILD_ID,
-                              "user": result.get("user") or session.get("user") or {}})
+                              "user": result.get("user") or session.get("user") or {},
+                              "user_count": result.get("user_count", session.get("user_count", 0))})
         return True, "ok"
     rotated_token = str(result.get("refresh_token") or "")
     if rotated_token:
         save_discord_session({"refresh_token": rotated_token,
                               "access_token": result.get("access_token") or session.get("access_token") or "",
                               "guild_id": DISCORD_GUILD_ID,
-                              "user": result.get("user") or session.get("user") or {}})
+                              "user": result.get("user") or session.get("user") or {},
+                              "user_count": result.get("user_count", session.get("user_count", 0))})
     return False, str(result.get("error") or "invalid_session")
 
 
@@ -556,14 +568,19 @@ def discord_login() -> tuple[bool, str]:
     if error or not code:
         return False, error or "authorization_failed"
     try:
-        result = worker_json_post("/oauth/exchange", {"code": code, "redirect_uri": DISCORD_REDIRECT_URI})
+        result = worker_json_post("/oauth/exchange", {
+            "code": code,
+            "redirect_uri": DISCORD_REDIRECT_URI,
+            **analytics_client_metadata(),
+        })
     except Exception:
         return False, "network"
     if result.get("refresh_token"):
         save_discord_session({"refresh_token": result["refresh_token"],
                               "access_token": result.get("access_token") or "",
                               "guild_id": DISCORD_GUILD_ID,
-                              "user": result.get("user") or {}})
+                              "user": result.get("user") or {},
+                              "user_count": result.get("user_count", 0)})
         if result.get("ok") and result.get("member"):
             return True, "ok"
         return False, str(result.get("error") or "not_in_guild")

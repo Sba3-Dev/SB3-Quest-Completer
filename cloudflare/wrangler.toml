@@ -1,0 +1,9 @@
+name = "sb3-discord-auth"
+main = "worker.js"
+compatibility_date = "2026-11-17"
+account_id = "2136ae7e9cb59c127d0e7078250cb7a4"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sb3-analytics-v2"
+database_id = "e896b7ee-d56e-4e8d-a9f6-abadfb3383d6"

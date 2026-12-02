@@ -74,6 +74,7 @@ class WebRuntime:
             "theme": theme,
             "user": user,
             "avatar": avatar,
+            "user_count": int(session.get("user_count") or 0),
             "games": self._public_games(),
             "queue": self._public_queue(),
         }
