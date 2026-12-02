@@ -240,6 +240,12 @@ class WebRuntime:
             self.health_checked_at = now
             previous = dict(self.health_state)
         try:
+            session = self.mina.load_discord_session()
+            if not session.get("refresh_token"):
+                state = {"status": "login", "reason": "missing_session", "version": self.mina.VERSION}
+                with self.lock:
+                    self.health_state = state
+                return dict(state)
             if requests:
                 try:
                     r = requests.get(self.mina.UPDATE_MANIFEST_URL, headers=self.mina.HEADERS, timeout=(3, 8))

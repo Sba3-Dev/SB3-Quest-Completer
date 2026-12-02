@@ -190,14 +190,14 @@
   function applyHealth(r) {
     if (!r || r.status === 'hold') return;
     if (r.latest) $('new-version').textContent = `v${r.latest}`;
-    if (r.status === 'update') showScreen('update');
+    if (data.status === 'update') showScreen('update');
     else if (r.status === 'membership') showScreen('membership');
     else if (r.status === 'login') showScreen('login');
     else if (r.status === 'main') showScreen('main');
   }
   async function healthTick() {
     const b = api();
-    if (!b?.health_check || healthInFlight || !['splash','main','update'].includes(state.screen)) return;
+    if (!b?.health_check || healthInFlight || !['splash','login','membership','main','update'].includes(state.screen)) return;
     healthInFlight = true;
     try { applyHealth(await b.health_check(state.screen === 'splash')); }
     catch (_e) {}
@@ -672,8 +672,17 @@
     healthTick();
   }, 1000);
 
+  let startupFallbackTimer = setTimeout(() => {
+    if (state.screen === 'splash') {
+      showScreen('login');
+      toast('Starting sign-in…');
+      healthTick();
+    }
+  }, 5000);
+
   window.addEventListener('pywebviewready', async () => {
     try {
+      clearTimeout(startupFallbackTimer);
       const bridge = api();
       const data = bridge?.bootstrap ? await bridge.bootstrap() : null;
       if (data) {
