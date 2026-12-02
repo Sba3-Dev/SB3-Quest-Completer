@@ -1,10 +1,6 @@
-"""Optional pywebview runtime for the HTML dashboard.
-
-The legacy Tk frontend remains the fallback. This adapter keeps all system work
-in Python and exposes only allow-listed UI operations to JavaScript.
-"""
+"""Optional pywebview runtime for the HTML dashboard."""
 from __future__ import annotations
-
+import multiprocessing as mp
 import os
 import hashlib
 import json
@@ -33,7 +29,7 @@ from .bridge import WebUiBridge
 def _version_tuple(value: Any) -> tuple[int, ...]:
     parts = []
     for part in str(value or "0").strip().lstrip("vV").split("."):
-        digits = "".join(char for char in part if char.isdigit())
+        digits = "".join(c for c in part if c.isdigit())
         parts.append(int(digits or 0))
     return tuple(parts or [0])
 
@@ -41,6 +37,42 @@ def _version_tuple(value: Any) -> tuple[int, ...]:
 def _module():
     import mina
     return mina
+
+
+def _discord_web_login_worker(session_file: str) -> None:
+    """يعمل في process منفصل، يكتب النتيجة إلى ملف JSON."""
+    import json as _json
+    from pathlib import Path as _Path
+    try:
+        from session_extract import open_discord_web_for_token
+        session = open_discord_web_for_token(timeout_seconds=150)
+        auth = (session.get("authorization") or "").strip() if session else ""
+        if not auth:
+            result = {"ok": False, "error": "empty_token"}
+        else:
+            result = {"ok": True, "session": session}
+    except Exception as e:
+        import traceback
+        result = {"ok": False, "error": str(e), "trace": traceback.format_exc()}
+    try:
+        _Path(session_file).write_text(_json.dumps(result), encoding="utf-8")
+    except Exception:
+        pass
+
+def _lower_subprocess_priority(pid: int) -> None:
+    """Windows: lower process priority to reduce stutter during login."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        PROCESS_SET_INFORMATION = 0x0200
+        BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
+        handle = ctypes.windll.kernel32.OpenProcess(PROCESS_SET_INFORMATION, False, pid)
+        if handle:
+            ctypes.windll.kernel32.SetPriorityClass(handle, BELOW_NORMAL_PRIORITY_CLASS)
+            ctypes.windll.kernel32.CloseHandle(handle)
+    except Exception:
+        pass
 
 
 class WebRuntime:
@@ -52,13 +84,47 @@ class WebRuntime:
         self.active: dict[str, dict[str, Any]] = {}
         self.lock = threading.RLock()
         self.closed = False
-        self.health_state: dict[str, Any] = {"status": "splash", "version": self.mina.VERSION}
+        self.health_state = {"status": "splash", "version": self.mina.VERSION}
         self.health_checked_at = 0.0
         self.health_busy = False
         self.update_cancel_event = threading.Event()
         self.update_busy = False
         self.window_maximized = False
+        self.badge_stop_event = threading.Event()
+        self.badge_thread: threading.Thread | None = None
+        self._discord_web_session: dict[str, Any] | None = None
+        self._badge_login_process = None
+        self._badge_login_queue = None
+        self._badge_login_session_file: Path | None = None
+        self._super_properties: str = ""
+    def load_language(self) -> str:
+        try:
+            path = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "settings.json"
+            if path.exists():
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    lang = data.get("language", "en")
+                    return lang if lang in ("en", "ar") else "en"
+        except (OSError, ValueError, TypeError):
+            pass
+        return "en"
 
+    def save_language(self, lang: str) -> None:
+        if lang not in ("en", "ar"):
+            return
+        path = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "settings.json"
+        try:
+            data = {}
+            if path.exists():
+                loaded = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    data = loaded
+            data["language"] = lang
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        except (OSError, ValueError, TypeError):
+            pass
+    # ---------- Bootstrap ----------
     def bootstrap(self) -> dict[str, Any]:
         session = self.mina.load_discord_session()
         theme = self._load_theme()
@@ -72,6 +138,7 @@ class WebRuntime:
             "version": self.mina.VERSION,
             "authenticated": bool(session.get("access_token")),
             "theme": theme,
+            "language": self.load_language(),
             "user": user,
             "avatar": avatar,
             "user_count": int(session.get("user_count") or 0),
@@ -87,15 +154,14 @@ class WebRuntime:
     def _load_theme(cls) -> str:
         try:
             data = json.loads(cls._preferences_file().read_text(encoding="utf-8"))
-            value = data.get("theme") if isinstance(data, dict) else "red"
-            return value if value in {"white", "black", "midnight", "graphite", "silver", "red", "purple", "turquoise"} else "red"
+            v = data.get("theme") if isinstance(data, dict) else "red"
+            return v if v in {"white","black","midnight","graphite","silver","red","purple","turquoise"} else "red"
         except (OSError, ValueError, TypeError):
             return "red"
 
     @classmethod
     def save_theme(cls, theme: str) -> None:
-        allowed = {"white", "black", "midnight", "graphite", "silver", "red", "purple", "turquoise"}
-        if theme not in allowed:
+        if theme not in {"white","black","midnight","graphite","silver","red","purple","turquoise"}:
             return
         path = cls._preferences_file()
         try:
@@ -110,24 +176,50 @@ class WebRuntime:
         except (OSError, ValueError, TypeError):
             pass
 
+    # ---------- Library ----------
     def refresh_library(self) -> None:
         if not requests:
             self._notify("Requests is not installed")
             return
         threading.Thread(target=self._load_library, daemon=True, name="sb3-web-library").start()
 
+    def _load_library(self) -> None:
+        try:
+            r = requests.get(self.mina.DISCORD_DETECTABLE_URL, headers=self.mina.HEADERS, timeout=(5, 30))
+            r.raise_for_status()
+            data = r.json()
+            if isinstance(data, dict):
+                data = data.get("applications") or data.get("games") or data.get("data") or []
+            games = []
+            for raw in data if isinstance(data, list) else []:
+                if not isinstance(raw, dict) or not raw.get("id") or not raw.get("name"):
+                    continue
+                item = dict(raw)
+                item["_public_name"] = self.mina.display_name(item["name"])
+                item["_exe"] = self.mina.win_executable(item)
+                item["_platforms"] = self.mina.platforms_for_game(item)
+                item["_featured_rank"] = self.mina.newest_game_rank(item["id"])
+                games.append(item)
+            games.sort(key=lambda i: (i["_featured_rank"], i["_public_name"].casefold()))
+            with self.lock:
+                self.games = games
+            self._evaluate("window.sb3Web.setGames(%s)" % self._json(self._public_games()))
+            self._notify("Discord library ready")
+        except Exception as exc:
+            self._notify(f"Library unavailable: {exc}")
+
+    # ---------- Health / Updates ----------
     def check_updates(self) -> dict[str, Any]:
         if not requests or not self.mina.UPDATE_MANIFEST_URL:
             return {"status": "error", "reason": "updates_unavailable"}
         try:
-            response = requests.get(self.mina.UPDATE_MANIFEST_URL,
-                                    headers=self.mina.HEADERS, timeout=(5, 15))
-            response.raise_for_status()
-            manifest = response.json()
-            latest = str(manifest.get("version") or "").strip()
-            installer = str(manifest.get("installer_url") or "").strip()
+            r = requests.get(self.mina.UPDATE_MANIFEST_URL, headers=self.mina.HEADERS, timeout=(5, 15))
+            r.raise_for_status()
+            m = r.json()
+            latest = str(m.get("version") or "").strip()
+            installer = str(m.get("installer_url") or "").strip()
             if latest and installer and _version_tuple(latest) > _version_tuple(self.mina.VERSION):
-                state = {"status": "update", "version": self.mina.VERSION, "latest": latest, "manifest": manifest}
+                state = {"status": "update", "version": self.mina.VERSION, "latest": latest, "manifest": m}
                 with self.lock:
                     self.health_state = state
                 return state
@@ -136,7 +228,6 @@ class WebRuntime:
             return {"status": "error", "reason": str(exc)}
 
     def health_check(self, full_check: bool = True) -> dict[str, Any]:
-        """Return cached state every second; refresh network state at most every 15s."""
         if not full_check:
             return self._update_only_check()
         with self.lock:
@@ -149,19 +240,15 @@ class WebRuntime:
             self.health_checked_at = now
             previous = dict(self.health_state)
         try:
-            # Check the manifest first so an outdated installation is notified
-            # before authentication or membership routing.
             if requests:
                 try:
-                    response = requests.get(self.mina.UPDATE_MANIFEST_URL,
-                                            headers=self.mina.HEADERS, timeout=(3, 8))
-                    response.raise_for_status()
-                    manifest = response.json()
-                    latest = str(manifest.get("version") or "").strip()
-                    installer = str(manifest.get("installer_url") or "").strip()
+                    r = requests.get(self.mina.UPDATE_MANIFEST_URL, headers=self.mina.HEADERS, timeout=(3, 8))
+                    r.raise_for_status()
+                    m = r.json()
+                    latest = str(m.get("version") or "").strip()
+                    installer = str(m.get("installer_url") or "").strip()
                     if latest and installer and _version_tuple(latest) > _version_tuple(self.mina.VERSION):
-                        state = {"status": "update", "version": self.mina.VERSION,
-                                 "latest": latest, "manifest": manifest}
+                        state = {"status": "update", "version": self.mina.VERSION, "latest": latest, "manifest": m}
                         with self.lock:
                             self.health_state = state
                         return dict(state)
@@ -183,7 +270,6 @@ class WebRuntime:
                 self.health_busy = False
 
     def _update_only_check(self) -> dict[str, Any]:
-        """Check only the manifest; never re-check login or server membership."""
         with self.lock:
             now = time.monotonic()
             if self.health_busy or now - self.health_checked_at < 15:
@@ -194,15 +280,13 @@ class WebRuntime:
         try:
             if requests:
                 try:
-                    response = requests.get(self.mina.UPDATE_MANIFEST_URL,
-                                            headers=self.mina.HEADERS, timeout=(3, 8))
-                    response.raise_for_status()
-                    manifest = response.json()
-                    latest = str(manifest.get("version") or "").strip()
-                    installer = str(manifest.get("installer_url") or "").strip()
+                    r = requests.get(self.mina.UPDATE_MANIFEST_URL, headers=self.mina.HEADERS, timeout=(3, 8))
+                    r.raise_for_status()
+                    m = r.json()
+                    latest = str(m.get("version") or "").strip()
+                    installer = str(m.get("installer_url") or "").strip()
                     if latest and installer and _version_tuple(latest) > _version_tuple(self.mina.VERSION):
-                        state = {"status": "update", "version": self.mina.VERSION,
-                                 "latest": latest, "manifest": manifest}
+                        state = {"status": "update", "version": self.mina.VERSION, "latest": latest, "manifest": m}
                         with self.lock:
                             self.health_state = state
                         return dict(state)
@@ -213,19 +297,18 @@ class WebRuntime:
             with self.lock:
                 self.health_busy = False
 
+    # ---------- Auth ----------
     def open_login(self) -> None:
         threading.Thread(target=self._login_worker, daemon=True, name="sb3-web-login").start()
 
     def _login_worker(self) -> None:
         try:
-            # Reuse the existing OAuth callback and token exchange, but force its
-            # login helper to use the system browser rather than a nested WebView.
-            old_webview = self.mina.webview
+            old = self.mina.webview
             self.mina.webview = None
             try:
                 valid, reason = self.mina.discord_login()
             finally:
-                self.mina.webview = old_webview
+                self.mina.webview = old
             if valid:
                 with self.lock:
                     self.health_state = {"status": "main", "reason": "ok", "version": self.mina.VERSION}
@@ -242,9 +325,9 @@ class WebRuntime:
         webbrowser.open_new_tab(self.mina.SUPPORT_DISCORD_URL)
 
     def refresh_membership(self) -> None:
-        def worker() -> None:
+        def w():
             try:
-                valid, _reason = self.mina.check_saved_discord_session(force_refresh=True)
+                valid, _ = self.mina.check_saved_discord_session(force_refresh=True)
                 if valid:
                     with self.lock:
                         self.health_state = {"status": "main", "reason": "ok", "version": self.mina.VERSION}
@@ -254,7 +337,7 @@ class WebRuntime:
                     self._notify("You are not a member of the required server yet")
             except Exception as exc:
                 self._notify(f"Membership check failed: {exc}")
-        threading.Thread(target=worker, daemon=True, name="sb3-web-membership").start()
+        threading.Thread(target=w, daemon=True, name="sb3-web-membership").start()
 
     def logout(self) -> None:
         self.stop_all()
@@ -263,6 +346,7 @@ class WebRuntime:
             self.health_state = {"status": "login", "reason": "missing_session", "version": self.mina.VERSION}
         self._evaluate("window.sb3Web.showScreen('login')")
 
+    # ---------- Update ----------
     def install_update(self) -> None:
         with self.lock:
             if self.update_busy:
@@ -277,8 +361,7 @@ class WebRuntime:
             self._notify("Update information is not ready yet")
             return
         self._evaluate("document.getElementById('update-button').hidden=true;document.getElementById('cancel-update').hidden=false")
-        threading.Thread(target=self._download_update_worker, args=(manifest,),
-                         daemon=True, name="sb3-web-update-download").start()
+        threading.Thread(target=self._download_update_worker, args=(manifest,), daemon=True, name="sb3-web-update-download").start()
 
     def cancel_update(self) -> None:
         with self.lock:
@@ -302,20 +385,20 @@ class WebRuntime:
                         (self._json(f"Time remaining: {remaining}"), self._json(f"Update size: {size}")))
 
     @staticmethod
-    def _format_bytes(value: int) -> str:
-        amount = float(max(0, value))
-        for unit in ("B", "KB", "MB", "GB"):
-            if amount < 1024 or unit == "GB":
-                return f"{amount:.1f} {unit}" if unit != "B" else f"{int(amount)} B"
-            amount /= 1024
+    def _format_bytes(v: int) -> str:
+        a = float(max(0, v))
+        for u in ("B", "KB", "MB", "GB"):
+            if a < 1024 or u == "GB":
+                return f"{a:.1f} {u}" if u != "B" else f"{int(a)} B"
+            a /= 1024
         return "Unknown size"
 
     @staticmethod
-    def _format_duration(seconds: float) -> str:
-        total = max(0, int(seconds))
-        minutes, secs = divmod(total, 60)
-        hours, minutes = divmod(minutes, 60)
-        return f"{hours}h {minutes:02d}m {secs:02d}s" if hours else f"{minutes}m {secs:02d}s"
+    def _format_duration(s: float) -> str:
+        t = max(0, int(s))
+        mn, sc = divmod(t, 60)
+        h, mn = divmod(mn, 60)
+        return f"{h}h {mn:02d}m {sc:02d}s" if h else f"{mn}m {sc:02d}s"
 
     def _download_update_worker(self, manifest: dict[str, Any]) -> None:
         temp_path: Path | None = None
@@ -365,8 +448,7 @@ class WebRuntime:
             if not updater_path.exists():
                 raise FileNotFoundError("SB3Updater.exe is missing")
             self._update_ui("Installing update…", 1.0)
-            subprocess.Popen([str(updater_path), str(temp_path), str(install_dir),
-                              str(os.getpid()), str(app_path)], close_fds=True)
+            subprocess.Popen([str(updater_path), str(temp_path), str(install_dir), str(os.getpid()), str(app_path)], close_fds=True)
             threading.Timer(0.2, lambda: os._exit(0)).start()
         except Exception as exc:
             if temp_path:
@@ -380,32 +462,7 @@ class WebRuntime:
             with self.lock:
                 self.update_busy = False
 
-    def _load_library(self) -> None:
-        try:
-            response = requests.get(self.mina.DISCORD_DETECTABLE_URL,
-                                    headers=self.mina.HEADERS, timeout=(5, 30))
-            response.raise_for_status()
-            data = response.json()
-            if isinstance(data, dict):
-                data = data.get("applications") or data.get("games") or data.get("data") or []
-            games = []
-            for raw in data if isinstance(data, list) else []:
-                if not isinstance(raw, dict) or not raw.get("id") or not raw.get("name"):
-                    continue
-                item = dict(raw)
-                item["_public_name"] = self.mina.display_name(item["name"])
-                item["_exe"] = self.mina.win_executable(item)
-                item["_platforms"] = self.mina.platforms_for_game(item)
-                item["_featured_rank"] = self.mina.newest_game_rank(item["id"])
-                games.append(item)
-            games.sort(key=lambda item: (item["_featured_rank"], item["_public_name"].casefold()))
-            with self.lock:
-                self.games = games
-            self._evaluate("window.sb3Web.setGames(%s)" % self._json(self._public_games()))
-            self._notify("Discord library ready")
-        except Exception as exc:
-            self._notify(f"Library unavailable: {exc}")
-
+    # ---------- Queue ----------
     def add_to_queue(self, game_id: str) -> None:
         with self.lock:
             game = next((g for g in self.games if str(g.get("id")) == game_id), None)
@@ -470,20 +527,19 @@ class WebRuntime:
                     rpc = None
                     time.sleep(1)
         with self.lock:
-            self.active[qid] = {"proc": proc, "stop_signal": stop_signal,
-                                 "session_path": Path.cwd() / "games" / qid,
-                                 "started_at": time.monotonic(), "rpc": rpc,
-                                 "started_epoch": int(time.time()),
-                                 "platform": platform,
-                                 "display_name": quest.get("_public_name") or quest.get("name")}
+            self.active[qid] = {
+                "proc": proc, "stop_signal": stop_signal,
+                "session_path": Path.cwd() / "games" / qid,
+                "started_at": time.monotonic(), "rpc": rpc,
+                "started_epoch": int(time.time()), "platform": platform,
+                "display_name": quest.get("_public_name") or quest.get("name"),
+            }
         self._sync_queue()
-        threading.Thread(target=self._watch_process, args=(qid, proc), daemon=True,
-                         name=f"sb3-web-watch-{qid}").start()
+        threading.Thread(target=self._watch_process, args=(qid, proc), daemon=True, name=f"sb3-web-watch-{qid}").start()
         if rpc:
-            threading.Thread(target=self._rpc_loop, args=(qid, rpc, proc, quest, platform),
-                             daemon=True, name=f"sb3-web-rpc-{qid}").start()
+            threading.Thread(target=self._rpc_loop, args=(qid, rpc, proc, quest, platform), daemon=True, name=f"sb3-web-rpc-{qid}").start()
 
-    def _rpc_loop(self, qid: str, rpc: Any, proc: Any, quest: dict[str, Any], platform: str) -> None:
+    def _rpc_loop(self, qid, rpc, proc, quest, platform) -> None:
         while True:
             with self.lock:
                 if qid not in self.active:
@@ -498,7 +554,7 @@ class WebRuntime:
                 return
             time.sleep(15)
 
-    def _watch_process(self, qid: str, proc: Any) -> None:
+    def _watch_process(self, qid: str, proc) -> None:
         proc.wait()
         with self.lock:
             data = self.active.pop(qid, None)
@@ -522,8 +578,7 @@ class WebRuntime:
             proc = data.get("proc")
             if proc and proc.poll() is None:
                 if os.name == "nt":
-                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
-                                   capture_output=True, timeout=5)
+                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=5)
                 else:
                     proc.kill()
         except (OSError, subprocess.TimeoutExpired):
@@ -538,44 +593,443 @@ class WebRuntime:
         self._sync_queue()
 
     def stop_all(self) -> None:
-        for game_id in list(self.active):
-            self.stop_quest(str(game_id))
+        for gid in list(self.active):
+            self.stop_quest(str(gid))
 
+    # ---------- Badges (legacy) ----------
     def run_badge_spoof(self) -> dict:
-        """يشغل Spoof للـ Game Variety + Game Time."""
         try:
             from science_client import ScienceClient
             from session_extract import open_discord_web_for_token
         except ImportError as e:
             return {"ok": False, "error": f"missing_module: {e}"}
-
         session = open_discord_web_for_token(timeout_seconds=150)
         auth = (session.get("authorization") or "").strip()
         cookie = (session.get("cookie") or "").strip()
-
         if not auth:
             return {"ok": False, "error": "failed_to_extract_token"}
-
         games = list(self.games or [])[:150]
         if not games:
             return {"ok": False, "error": "no_games_loaded"}
-
         try:
             client = ScienceClient(auth, cookie=cookie)
             client.fetch_analytics_token()
             batches = client.claim_playtime(games, hours_per_game=50.0)
+            return {"ok": True, "batches": batches, "games": len(games)}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    # ---------- Badge history (local, for Pending) ----------
+    @staticmethod
+    def _history_file() -> Path:
+        return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "badge_history.json"
+
+    def _load_history(self) -> dict[str, Any]:
+        path = self._history_file()
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError, TypeError):
+            return {}
+
+    def _save_history(self, data: dict[str, Any]) -> None:
+        path = self._history_file()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def _bump_history(self, variety: int = 0, hours: int = 0) -> None:
+        hist = self._load_history()
+        hist["sent_variety_max"] = max(int(hist.get("sent_variety_max", 0)), int(variety or 0))
+        hist["sent_time_total"] = int(hist.get("sent_time_total", 0)) + int(hours or 0)
+        hist["last_sent_at"] = int(time.time())
+        self._save_history(hist)
+
+    def clear_badge_history(self) -> dict[str, Any]:
+        try:
+            self._history_file().unlink(missing_ok=True)
+        except OSError:
+            pass
+        return {"ok": True}
+
+    # ---------- Badge login ----------
+    def badge_login_state(self) -> dict[str, Any]:
+        return {"authenticated": bool(self._discord_web_session and self._discord_web_session.get("authorization"))}
+
+    def login_discord_web(self) -> dict[str, Any]:
+        if self._badge_login_process is not None and self._badge_login_process.is_alive():
+            return {"ok": False, "error": "already_running"}
+        try:
+            ctx = mp.get_context("spawn")
+        except Exception:
+            ctx = mp.get_context()
+        try:
+            session_file = Path(tempfile.gettempdir()) / f"sb3_badge_session_{os.getpid()}_{int(time.time())}.json"
+            try:
+                session_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+            process = ctx.Process(target=_discord_web_login_worker, args=(str(session_file),), daemon=True)
+            process.start()
+            _lower_subprocess_priority(process.pid)
+        except Exception as e:
+            return {"ok": False, "error": f"spawn_failed: {e}"}
+        self._badge_login_process = process
+        self._badge_login_session_file = session_file
+        threading.Thread(target=self._watch_badge_login, daemon=True, name="sb3-badge-login-watcher").start()
+        return {"ok": True}
+
+    def _watch_badge_login(self) -> None:
+        process = self._badge_login_process
+        session_file = self._badge_login_session_file
+        try:
+            process.join(timeout=200)
+            if process.is_alive():
+                process.terminate()
+                process.join(timeout=5)
+                self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': 'timeout'})})")
+                return
+            if not session_file or not session_file.exists():
+                self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': 'no_result_file'})})")
+                return
+            try:
+                result = json.loads(session_file.read_text(encoding="utf-8"))
+            except Exception as e:
+                self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': f'parse_error: {e}'})})")
+                return
+            if result.get("ok"):
+                session = result.get("session") or {}
+                if (session.get("authorization") or "").strip():
+                    self._discord_web_session = session
+                    self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': True})})")
+                else:
+                    self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': 'empty_token'})})")
+            else:
+                err = result.get("error", "unknown")
+                trace = result.get("trace", "")
+                print(f"[Badge login] Error: {err}")
+                if trace: print(trace)
+                self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': err})})")
+        except Exception as e:
+            self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': str(e)})})")
+        finally:
+            try:
+                if session_file: session_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+            self._badge_login_session_file = None
+
+    # ---------- Account badges scan ----------
+    def check_account_badges(self) -> dict[str, Any]:
+        session = self._discord_web_session or {}
+        auth = (session.get("authorization") or "").strip()
+        cookie = (session.get("cookie") or "").strip()
+        if not auth:
+            return {"ok": False, "error": "not_authenticated"}
+        if not requests:
+            return {"ok": False, "error": "requests_missing"}
+
+        headers = {
+            "Authorization": auth,
+            "Content-Type": "application/json",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept": "*/*",
+            "Origin": "https://discord.com",
+            "Referer": "https://discord.com/channels/@me",
+        }
+        if cookie:
+            headers["Cookie"] = cookie
+        if self._super_properties:
+            headers["X-Super-Properties"] = self._super_properties
+
+        try:
+            r = requests.get("https://discord.com/api/v9/users/@me", headers=headers, timeout=15)
+            r.raise_for_status()
+            me = r.json()
+            user_id = me.get("id")
+            flags = int(me.get("flags") or 0)
+
+            hypesquad = None
+            if flags & (1 << 6):
+                hypesquad = "Bravery"
+            elif flags & (1 << 7):
+                hypesquad = "Brilliance"
+            elif flags & (1 << 8):
+                hypesquad = "Balance"
+
+            badges_data: list[dict[str, Any]] = []
+            catalog_error = None
+            try:
+                rb = requests.get("https://discord.com/api/v9/users/@me/badges", headers=headers, timeout=15)
+                if rb.status_code == 404:
+                    catalog_error = "catalog_404_need_newer_build"
+                elif rb.status_code in (200, 204):
+                    raw = rb.json() if rb.text else {}
+                    if isinstance(raw, list):
+                        badges_data = raw
+                    elif isinstance(raw, dict):
+                        badges_data = raw.get("badges") or raw.get("items") or []
+                else:
+                    catalog_error = f"http_{rb.status_code}"
+            except Exception as e:
+                catalog_error = str(e)
+
+            variety_earned_val = 0
+            variety_next_threshold = 0
+            variety_total_tiers = 0
+            variety_earned_tiers = 0
+            time_earned_val = 0
+            time_next_threshold = 0
+            time_total_tiers = 0
+            time_earned_tiers = 0
+
+            for b in badges_data:
+                name = (b.get("name") or "").lower()
+                desc = (b.get("description") or "").lower()
+                key = name + " " + desc
+                is_variety = ("variety" in key) or ("unique games" in key) or ("games played" in key)
+                is_time = ("time" in key) or ("playtime" in key) or ("hours played" in key) or ("hours" in key)
+                if not (is_variety or is_time):
+                    continue
+
+                owned = bool(b.get("owned"))
+                tiers = b.get("tiers") or []
+                total_tiers = len(tiers)
+                current_tier = b.get("current_tier") if isinstance(b.get("current_tier"), dict) else None
+                next_tier = b.get("next_tier") if isinstance(b.get("next_tier"), dict) else None
+                progress = b.get("progress") or []
+
+                cur_val = 0
+                thr_val = 0
+                if isinstance(progress, list) and progress:
+                    p = progress[0]
+                    try:
+                        cur_val = int(p.get("current") or 0)
+                        thr_val = int(p.get("threshold") or 0)
+                    except (TypeError, ValueError):
+                        pass
+
+                earned_tiers = 0
+                if owned:
+                    earned_tiers = total_tiers if total_tiers else 1
+                elif current_tier:
+                    try:
+                        earned_tiers = int(current_tier.get("tier") or 0)
+                    except (TypeError, ValueError):
+                        earned_tiers = 0
+
+                if is_variety:
+                    variety_earned_val = max(variety_earned_val, cur_val)
+                    variety_total_tiers = max(variety_total_tiers, total_tiers)
+                    variety_earned_tiers = max(variety_earned_tiers, earned_tiers)
+                    if next_tier:
+                        try:
+                            nt = int(next_tier.get("requirements", {}).get("threshold") or 0) or thr_val
+                        except Exception:
+                            nt = thr_val
+                        variety_next_threshold = max(variety_next_threshold, nt)
+                    elif thr_val:
+                        variety_next_threshold = max(variety_next_threshold, thr_val)
+
+                if is_time:
+                    time_earned_val = max(time_earned_val, cur_val)
+                    time_total_tiers = max(time_total_tiers, total_tiers)
+                    time_earned_tiers = max(time_earned_tiers, earned_tiers)
+                    if next_tier:
+                        try:
+                            nt = int(next_tier.get("requirements", {}).get("threshold") or 0) or thr_val
+                        except Exception:
+                            nt = thr_val
+                        time_next_threshold = max(time_next_threshold, nt)
+                    elif thr_val:
+                        time_next_threshold = max(time_next_threshold, thr_val)
+
+            hist = self._load_history()
+            sent_variety_max = int(hist.get("sent_variety_max", 0))
+            sent_time_total = int(hist.get("sent_time_total", 0))
+
+            variety_pending = max(0, sent_variety_max - variety_earned_val)
+            time_pending = max(0, sent_time_total - time_earned_val)
+
+            variety_remaining = max(0, variety_next_threshold - variety_earned_val) if variety_next_threshold else 0
+            time_remaining = max(0, time_next_threshold - time_earned_val) if time_next_threshold else 0
+
             return {
                 "ok": True,
-                "batches": batches,
-                "games": len(games),
-                "message": f"Sent {batches} batches for {len(games)} games"
+                "user_id": user_id,
+                "username": me.get("username"),
+                "global_name": me.get("global_name"),
+                "hypesquad": hypesquad,
+                "catalog_error": catalog_error,
+                "variety": {
+                    "earned": variety_earned_val,
+                    "pending": variety_pending,
+                    "remaining": variety_remaining,
+                    "next_threshold": variety_next_threshold,
+                    "sent_max": sent_variety_max,
+                    "tiers_earned": variety_earned_tiers,
+                    "tiers_total": variety_total_tiers,
+                },
+                "time": {
+                    "earned": time_earned_val,
+                    "pending": time_pending,
+                    "remaining": time_remaining,
+                    "next_threshold": time_next_threshold,
+                    "sent_total": sent_time_total,
+                    "tiers_earned": time_earned_tiers,
+                    "tiers_total": time_total_tiers,
+                },
             }
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
+    # ---------- Badge completion ----------
+    def start_badge_completion(self, options: dict[str, Any]) -> dict[str, Any]:
+        if self.badge_thread and self.badge_thread.is_alive():
+            return {"ok": False, "error": "already_running"}
+        if not (self._discord_web_session and self._discord_web_session.get("authorization")):
+            return {"ok": False, "error": "not_authenticated"}
+
+        raw_sections = options.get("sections") or []
+        valid_sections: list[dict[str, Any]] = []
+        for s in raw_sections:
+            if not isinstance(s, dict):
+                continue
+            stype = s.get("type")
+            svalue = s.get("value")
+            if stype == "variety":
+                try:
+                    count = int(svalue)
+                except (TypeError, ValueError):
+                    continue
+                if 1 <= count <= 100:
+                    valid_sections.append({"type": "variety", "value": count})
+            elif stype == "time":
+                try:
+                    hours = int(svalue)
+                except (TypeError, ValueError):
+                    continue
+                if 1 <= hours <= 5000:
+                    valid_sections.append({"type": "time", "value": hours})
+            elif stype == "hypesquad":
+                if svalue in ("Bravery", "Brilliance", "Balance"):
+                    valid_sections.append({"type": "hypesquad", "value": svalue})
+
+        if not valid_sections:
+            return {"ok": False, "error": "no_valid_sections"}
+
+        self.badge_stop_event.clear()
+        self.badge_thread = threading.Thread(target=self._run_badge_worker, args=(valid_sections,), daemon=True, name="sb3-badge-worker")
+        self.badge_thread.start()
+        return {"ok": True, "sections": len(valid_sections)}
+
+    def _run_badge_worker(self, sections: list[dict[str, Any]]) -> None:
+        try:
+            from science_client import ScienceClient
+        except ImportError as e:
+            self._send_badge_error(f"missing_module: {e}")
+            return
+
+        session = self._discord_web_session or {}
+        auth = (session.get("authorization") or "").strip()
+        cookie = (session.get("cookie") or "").strip()
+        if not auth:
+            self._send_badge_error("not_authenticated")
+            return
+
+        games = list(self.games or [])
+        if not games:
+            self._send_badge_error("no_games_loaded")
+            return
+
+        try:
+            client = ScienceClient(auth, cookie=cookie)
+            client.fetch_analytics_token()
+
+            for section in sections:
+                if self.badge_stop_event.is_set():
+                    break
+                stype = section["type"]
+                svalue = section["value"]
+                print(f"[Badge] section={stype} value={svalue} games={len(games)}")
+
+                if stype == "hypesquad":
+                    self._send_badge_progress("hypesquad", 0, 1, 0)
+                    try:
+                        client.set_hypesquad(svalue)
+                        print(f"[Badge] HypeSquad {svalue} OK")
+                    except Exception as e:
+                        print(f"[Badge] HypeSquad {svalue} FAIL: {e}")
+                        self._send_badge_error(f"hypesquad: {e}")
+                        return
+                    self._send_badge_progress("hypesquad", 1, 1, 0)
+
+                elif stype == "variety":
+                    variety_games = games[:svalue]
+                    batch_size = 10
+                    total_batches = max(1, (len(variety_games) + batch_size - 1) // batch_size)
+                    batch_duration = max(2.5, (len(variety_games) / 100.0) * 30.0)
+                    for i in range(total_batches):
+                        if self.badge_stop_event.is_set():
+                            break
+                        batch = variety_games[i * batch_size : (i + 1) * batch_size]
+                        if not batch:
+                            break
+                        client.claim_variety_batched(batch, max_games=len(batch), max_seconds=3.0)
+                        remaining = int((total_batches - i - 1) * batch_duration)
+                        self._send_badge_progress("variety", i + 1, total_batches, remaining)
+                    if not self.badge_stop_event.is_set():
+                        self._bump_history(variety=svalue)
+
+                elif stype == "time":
+                    time_games = games[: min(len(games), 50)]
+                    batch_duration = max(2.5, (svalue / 5000.0) * 90.0)
+                    total_batches = max(1, (svalue + 499) // 500)
+                    hours_per_batch = svalue / total_batches
+                    for i in range(total_batches):
+                        if self.badge_stop_event.is_set():
+                            break
+                        client.claim_playtime_batched(
+                            time_games[:10],
+                            total_hours=int(round(hours_per_batch)),
+                            max_hours=500,
+                            max_seconds=batch_duration,
+                        )
+                        remaining = int((total_batches - i - 1) * batch_duration)
+                        self._send_badge_progress("time", i + 1, total_batches, remaining)
+                    if not self.badge_stop_event.is_set():
+                        self._bump_history(hours=svalue)
+
+            if not self.badge_stop_event.is_set():
+                self._send_badge_complete()
+        except Exception as e:
+            self._send_badge_error(str(e))
+
+    def _send_badge_progress(self, section, current, total, remaining) -> None:
+        self._evaluate(f"window.updateBadgeProgress('{section}', {current}, {total}, {remaining})")
+
+    def _send_badge_error(self, message: str) -> None:
+        safe = str(message).replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
+        self._evaluate(f"window.showBadgeError('{safe}')")
+
+    def _send_badge_complete(self) -> None:
+        self._evaluate("window.badgeCompletionDone()")
+
+    def stop_badge_completion(self) -> None:
+        self.badge_stop_event.set()
+
+    # ---------- Window ----------
     def close(self) -> None:
         self.closed = True
         self.stop_all()
+        self.stop_badge_completion()
+        try:
+            if self._badge_login_process and self._badge_login_process.is_alive():
+                self._badge_login_process.terminate()
+        except Exception:
+            pass
 
     def minimize_window(self) -> None:
         self.window.minimize()
@@ -602,6 +1056,7 @@ class WebRuntime:
         except Exception:
             pass
 
+    # ---------- Public helpers ----------
     def _public_games(self) -> list[dict[str, Any]]:
         with self.lock:
             result = []
@@ -609,17 +1064,24 @@ class WebRuntime:
                 icon_hash = g.get("icon_hash") or g.get("icon")
                 icon = (self.mina.DISCORD_ICON_URL.format(app_id=g.get("id"), icon_hash=icon_hash)
                         if icon_hash else str(g.get("icon_url") or ""))
-                result.append({"id": g.get("id"), "name": g.get("_public_name") or g.get("name"),
-                               "platform": (g.get("_platforms") or [None])[0],
-                               "icon": icon, "has_icon": bool(icon)})
+                result.append({
+                    "id": g.get("id"),
+                    "name": g.get("_public_name") or g.get("name"),
+                    "platform": (g.get("_platforms") or [None])[0],
+                    "icon": icon,
+                    "has_icon": bool(icon),
+                })
             return result
 
     def _public_queue(self) -> list[dict[str, Any]]:
         with self.lock:
-            return [{"id": g.get("id"), "name": g.get("_public_name") or g.get("name"),
-                     "running": str(g.get("id")) in self.active,
-                     "elapsed": int(max(0, time.monotonic() - self.active[str(g.get("id"))]["started_at"]))
-                     if str(g.get("id")) in self.active else 0} for g in self.queue]
+            return [{
+                "id": g.get("id"),
+                "name": g.get("_public_name") or g.get("name"),
+                "running": str(g.get("id")) in self.active,
+                "elapsed": int(max(0, time.monotonic() - self.active[str(g.get("id"))]["started_at"]))
+                if str(g.get("id")) in self.active else 0,
+            } for g in self.queue]
 
     def _sync_queue(self) -> None:
         self._evaluate("window.sb3Web.setQueue(%s)" % self._json(self._public_queue()))
@@ -637,14 +1099,16 @@ class WebRuntime:
 
     @staticmethod
     def _json(value: Any) -> str:
-        import json
         return json.dumps(value, ensure_ascii=False)
 
 
 def launch_web_ui() -> bool:
-    """Launch the HTML dashboard; Tk remains the fallback if WebView2 fails."""
     if not webview or os.getenv("SB3_WEB_UI", "1") != "1":
         return False
+    try:
+        mp.freeze_support()
+    except Exception:
+        pass
     mina = _module()
     runtime_holder: dict[str, WebRuntime] = {}
 
@@ -653,6 +1117,8 @@ def launch_web_ui() -> bool:
         on_refresh=lambda: runtime_holder.get("runtime") and runtime_holder["runtime"].refresh_library(),
         on_health=lambda full_check=True: runtime_holder["runtime"].health_check(full_check) if "runtime" in runtime_holder else {},
         on_check_updates=lambda: runtime_holder["runtime"].check_updates() if "runtime" in runtime_holder else {},
+        on_save_language=lambda lang: runtime_holder["runtime"].save_language(lang) if "runtime" in runtime_holder else None,
+        on_get_language=lambda: runtime_holder["runtime"].load_language() if "runtime" in runtime_holder else "en",
         on_save_theme=lambda theme: runtime_holder["runtime"].save_theme(theme) if "runtime" in runtime_holder else None,
         on_login=lambda: runtime_holder.get("runtime") and runtime_holder["runtime"].open_login(),
         on_support=lambda: runtime_holder.get("runtime") and runtime_holder["runtime"].open_support(),
@@ -669,31 +1135,38 @@ def launch_web_ui() -> bool:
         on_run=lambda game_id: runtime_holder.get("runtime") and runtime_holder["runtime"].run_quest(game_id),
         on_stop=lambda game_id: runtime_holder.get("runtime") and runtime_holder["runtime"].stop_quest(game_id),
         on_stop_all=lambda: runtime_holder.get("runtime") and runtime_holder["runtime"].stop_all(),
-        on_badge_spoof=lambda: runtime_holder.get("runtime") and runtime_holder["runtime"].run_badge_spoof(),
+        on_badge_start=lambda options: runtime_holder["runtime"].start_badge_completion(options) if "runtime" in runtime_holder else {"ok": False, "error": "runtime_not_ready"},
+        on_badge_stop=lambda: runtime_holder.get("runtime") and runtime_holder["runtime"].stop_badge_completion(),
+        on_discord_web_login=lambda: runtime_holder["runtime"].login_discord_web() if "runtime" in runtime_holder else {"ok": False, "error": "runtime_not_ready"},
+        on_badge_login_state=lambda: runtime_holder["runtime"].badge_login_state() if "runtime" in runtime_holder else {"authenticated": False},
+        on_check_account_badges=lambda: runtime_holder["runtime"].check_account_badges() if "runtime" in runtime_holder else {"ok": False, "error": "runtime_not_ready"},
+        on_clear_badge_history=lambda: runtime_holder["runtime"].clear_badge_history() if "runtime" in runtime_holder else {"ok": False, "error": "runtime_not_ready"},
     )
 
     def on_loaded() -> None:
-        runtime = runtime_holder.get("runtime")
-        if runtime:
-            runtime.refresh_library()
+        r = runtime_holder.get("runtime")
+        if r:
+            r.refresh_library()
 
     def create() -> None:
-        window = webview.create_window("SB3 Quest Completer", str(mina.resource_path("webui/index.html")),
-                                       width=1180, height=820, min_size=(980, 640),
-                                       frameless=True, easy_drag=False, transparent=True,
-                                       js_api=bridge)
+        window = webview.create_window(
+            "SB3 Quest Completer",
+            str(mina.resource_path("webui/index.html")),
+            width=1180, height=820, min_size=(980, 640),
+            frameless=True, easy_drag=False, transparent=True,
+            js_api=bridge,
+        )
         runtime = WebRuntime(window)
         runtime_holder["runtime"] = runtime
         window.events.loaded += on_loaded
         window.events.closed += lambda: runtime.close()
 
     try:
-        # A single webview event loop is used; no nested OAuth webview is created.
         create()
         webview.start(debug=False)
         return True
     except Exception:
-        runtime = runtime_holder.get("runtime")
-        if runtime:
-            runtime.close()
+        r = runtime_holder.get("runtime")
+        if r:
+            r.close()
         return False

@@ -45,7 +45,7 @@ except ImportError:
     webview = None
 
 APP_NAME = "SB3 Quest Completer"
-VERSION = "0.8.4"
+VERSION = "0.8.5"
 # Set this to the raw URL of the public update.json file in your GitHub repository.
 # Example: https://raw.githubusercontent.com/OWNER/REPO/main/update.json
 UPDATE_MANIFEST_URL = os.getenv(
@@ -431,7 +431,6 @@ def worker_json_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def analytics_client_metadata() -> dict[str, str]:
-    """Non-sensitive client context used only for aggregate analytics."""
     return {
         "app_version": VERSION,
         "platform": sys.platform,

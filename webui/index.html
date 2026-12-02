@@ -6,30 +6,186 @@
 </head>
 <body>
   <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div><div class="ambient ambient-c"></div><div class="grid-layer" aria-hidden="true"></div>
-  <div id="window-drag-strip" class="window-drag-strip" aria-label="Drag window"><span></span></div>
   <section id="splash-screen" class="screen splash-screen"><img class="splash-logo" src="logo.ico" alt="SB3"><h1>Welcome To SB3 Tool</h1><div class="loader-ring"></div></section>
   <section id="auth-screen" class="screen auth-screen" hidden>
-    <header class="auth-header"><img class="app-logo" src="logo.ico" alt="SB3"><div><strong>SB3 Quest Completer</strong><span>Sba3 Dev · 2026</span><small id="auth-version">v0.8.4</small></div></header>
-    <div class="auth-card" id="login-panel"><img class="auth-logo" src="logo.ico" alt="SB3"><h1>Sign in with Discord</h1><p>Sign in with your Discord account to continue.</p><button id="login-button" class="primary-button auth-button">Sign in with Discord</button></div>
-    <div class="auth-card" id="membership-panel" hidden><img class="auth-logo" src="logo.ico" alt="SB3"><h1>Join the SB3 server</h1><p>Join the server, then return here to verify your membership.</p><button id="join-button" class="primary-button auth-button">Join the server</button><button id="refresh-membership" class="secondary-button auth-button">Refresh membership</button></div>
-    <div class="auth-card" id="update-panel" hidden><img class="auth-logo" src="logo.ico" alt="SB3"><h1>A new update is available</h1><p>Current version: <b id="current-version">v0.8.4</b><br>New version: <b id="new-version">--</b></p><div id="update-status" class="update-status">The update is required to continue.</div><div class="update-progress"><i id="update-progress-fill"></i></div><div class="update-meta"><span id="update-remaining">Time remaining: calculating…</span><span id="update-size">Update size: calculating…</span></div><button id="update-button" class="primary-button auth-button">Install update</button><button id="cancel-update" class="secondary-button auth-button" hidden>Cancel</button></div>
+    <header class="auth-header"><img class="app-logo" src="logo.ico" alt="SB3"><div><strong>SB3 Quest Completer</strong><span>Sba3 Dev · 2026</span><small id="auth-version">v0.8.3</small></div></header>
+        <div class="auth-card" id="login-panel">
+      <img class="auth-logo" src="logo.ico" alt="SB3">
+      <h1 data-i18n="login_title">Sign in with Discord</h1>
+      <p data-i18n="login_desc">Sign in with your Discord account to continue.</p>
+      <button id="login-button" class="primary-button auth-button" data-i18n="login_button">Sign in with Discord</button>
+    </div>
+        <div class="auth-card" id="membership-panel" hidden>
+      <img class="auth-logo" src="logo.ico" alt="SB3">
+      <h1 data-i18n="membership_title">Join the SB3 server</h1>
+      <p data-i18n="membership_desc">Join the server, then return here to verify your membership.</p>
+      <div class="membership-actions">
+        <button id="join-button" class="primary-button auth-button" data-i18n="join_server">Join the server</button>
+        <button id="refresh-membership" class="icon-button" title="Refresh" data-i18n-title="refresh">↻</button>
+      </div>
+      <button id="logout-button" class="secondary-button danger-button-membership auth-button" data-i18n="sign_out">Sign out</button>
+    </div>
+    <div class="auth-card" id="update-panel" hidden><img class="auth-logo" src="logo.ico" alt="SB3"><h1>A new update is available</h1><p>Current version: <b id="current-version">v0.8.3</b><br>New version: <b id="new-version">--</b></p><div id="update-status" class="update-status">The update is required to continue.</div><div class="update-progress"><i id="update-progress-fill"></i></div><div class="update-meta"><span id="update-remaining">Time remaining: calculating…</span><span id="update-size">Update size: calculating…</span></div><button id="update-button" class="primary-button auth-button">Install update</button><button id="cancel-update" class="secondary-button auth-button" hidden>Cancel</button></div>
     <footer class="auth-footer"><span>SB3 Quest Completer</span><span id="auth-status"></span></footer>
   </section>
   <div id="dashboard" class="app-shell" hidden>
-    <header class="topbar"><div class="brand"><img id="brand-logo" class="brand-logo" src="logo.ico" alt="SB3"><div><strong>SB3 Quest Completer</strong><span id="brand-subtitle">Sba3 Dev · 2026</span><small id="brand-version">v0.8.4</small></div></div>
+    <header class="topbar"><div class="brand"><img id="brand-logo" class="brand-logo" src="logo.ico" alt="SB3"><div><strong>SB3 Quest Completer</strong><span id="brand-subtitle">Sba3 Dev · 2026</span><small id="brand-version">v0.8.3</small></div></div>
       <div class="search-wrap"><span class="search-icon">⌕</span><input id="search" type="search" placeholder="Search games or Discord task ID" autocomplete="off"></div>
-      <div id="user-count" class="user-count" title="Unique signed-in accounts" aria-label="Unique signed-in accounts"><span aria-hidden="true">👥</span><span id="user-count-value">--</span></div>
       <button id="badges-button" class="badge-nav-button" type="button" aria-haspopup="dialog" aria-controls="badges-modal"><span aria-hidden="true">✦</span><span>Badges</span></button>
+      <div id="user-count" class="user-count" title="Unique signed-in accounts" aria-label="Unique signed-in accounts"><span aria-hidden="true">👥</span><span id="user-count-value">--</span></div>
       <button class="avatar" id="account-button" type="button" aria-label="Account"><img id="account-avatar" alt=""><span id="account-initials">SB</span></button><div class="window-controls" aria-label="Window controls"><button id="window-minimize" type="button" aria-label="Minimize">−</button><button id="window-maximize" type="button" aria-label="Maximize">□</button><button id="window-close" class="window-close" type="button" aria-label="Close">×</button></div>
       <div id="account-menu" class="account-menu" hidden><div class="account-menu-head"><img id="menu-avatar" alt=""><div><strong id="menu-name">Discord user</strong><span id="menu-handle"></span></div><button id="close-menu">×</button></div><button data-account-action="support">Support</button><button data-account-action="settings">Settings</button><button data-account-action="logout">Sign out</button></div>
     </header>
     <div class="workspace"><main class="library-column"><div class="section-heading"><div><h2>Featured Discord games</h2><span id="library-count">Preparing your library</span></div><span id="connection-state" class="state-dot"><i></i> Ready</span></div><section id="game-grid" class="game-grid" aria-live="polite"></section><button id="load-more" class="ghost-button" type="button" hidden>Load more</button></main>
-      <aside class="queue-column"><div class="queue-heading"><div><h2>Quest queue</h2><span id="queue-count">0 selected</span></div><button id="stop-all" class="danger-button" type="button" hidden>Stop all</button></div><div id="queue-list" class="queue-list" aria-live="polite"></div><footer class="status-card"><div class="status-line"><i class="pulse"></i><span id="status-text">Ready</span></div><span id="version-text">v0.8.4</span></footer></aside>
+      <aside class="queue-column"><div class="queue-heading"><div><h2>Quest queue</h2><span id="queue-count">0 selected</span></div><button id="stop-all" class="danger-button" type="button" hidden>Stop all</button></div><div id="queue-list" class="queue-list" aria-live="polite"></div><footer class="status-card"><div class="status-line"><i class="pulse"></i><span id="status-text">Ready</span></div><span id="version-text">v0.8.3</span></footer></aside>
     </div>
   </div>
-  <div id="settings-modal" class="modal-backdrop" hidden><div class="settings-modal"><button id="close-settings" class="modal-close">×</button><h2>Settings</h2><p class="settings-note">Customize the app color and check for updates.</p><section class="settings-section"><h3>Updates</h3><button id="check-updates" class="secondary-button settings-wide">Check for updates</button><span id="settings-update-status" class="settings-status"></span></section><section class="settings-section"><h3>App color</h3><div class="theme-grid"><button class="theme-choice" data-theme="white"><i></i><span>White</span></button><button class="theme-choice" data-theme="black"><i></i><span>Classic black</span></button><button class="theme-choice" data-theme="midnight"><i></i><span>Midnight blue</span></button><button class="theme-choice" data-theme="graphite"><i></i><span>Graphite</span></button><button class="theme-choice" data-theme="silver"><i></i><span>Calm silver</span></button><button class="theme-choice" data-theme="red"><i></i><span>Black and red</span></button><button class="theme-choice" data-theme="purple"><i></i><span>Soft purple</span></button><button class="theme-choice" data-theme="turquoise"><i></i><span>Calm turquoise</span></button></div></section></div></div>
+  <div id="settings-modal" class="modal-backdrop" hidden><div class="settings-modal"><button id="close-settings" class="modal-close">×</button><h2>Settings</h2><p class="settings-note">Customize the app color and check for updates.</p><section class="settings-section"><h3>Updates</h3><button id="check-updates" class="secondary-button settings-wide">Check for updates</button><span id="settings-update-status" class="settings-status"></span></section><section class="settings-section"><h3>App color</h3><div class="theme-grid"><button class="theme-choice" data-theme="white"><i></i><span>White</span></button><button class="theme-choice" data-theme="black"><i></i><span>Classic black</span></button><button class="theme-choice" data-theme="midnight"><i></i><span>Midnight blue</span></button><button class="theme-choice" data-theme="graphite"><i></i><span>Graphite</span></button><button class="theme-choice" data-theme="silver"><i></i><span>Calm silver</span></button><button class="theme-choice" data-theme="red"><i></i><span>Black and red</span></button><button class="theme-choice" data-theme="purple"><i></i><span>Soft purple</span></button><button class="theme-choice" data-theme="turquoise"><i></i><span>Calm turquoise</span></button></div></section></div></div><section class="settings-section">
+  <h3 data-i18n="language">Language</h3>
+  <div class="language-grid">
+    <button class="language-choice" data-lang="en"><span>English</span></button>
+    <button class="language-choice" data-lang="ar"><span>العربية</span></button>
+  </div>
+</section>
   <div id="support-modal" class="modal-backdrop" hidden><div class="support-modal"><button id="close-support" class="modal-close">×</button><img src="logo.ico" alt="SB3" class="support-logo"><h2>SB3 Support Server</h2><p>Join the official Discord server for help, updates and community support.</p><button id="join-support" class="primary-button">Join Discord server</button><span class="support-link">discord.gg/WcknYK29Hq</span></div></div>
-  <div id="badges-modal" class="modal-backdrop" hidden><section class="badges-modal" role="dialog" aria-modal="true" aria-labelledby="badges-title"><button id="close-badges" class="modal-close" type="button" aria-label="Close">×</button><div class="badges-emblem" aria-hidden="true">✦</div><p class="badges-eyebrow">SEPARATE FEATURE</p><h2 id="badges-title">Game Badges</h2><p class="badges-description">Run the badge system independently from the quest queue.</p><div class="badges-info"><strong>Before you start</strong><span>A Discord sign-in window will open to read the active session. The current backend sends simulated playtime analytics (up to 50 hours per detected game). This may violate Discord rules and does not guarantee a badge. Continue only with your own account, and never share your session details.</span></div><p id="badges-status" class="badges-status" role="status" aria-live="polite">Ready when you are.</p><button id="run-badges" class="primary-button badges-run-button" type="button">Start badge system</button></section></div>
+
+  <div id="badges-modal" class="modal-backdrop" hidden>
+    <section class="badges-modal discord-badges" role="dialog" aria-modal="true" aria-labelledby="badges-title">
+      <button id="close-badges" class="modal-close" type="button" aria-label="Close">×</button>
+
+      <div class="badges-user-header">
+        <img id="badges-user-avatar" class="badges-user-avatar" src="logo.ico" alt="">
+        <div class="badges-user-info">
+          <strong id="badges-user-name">User</strong>
+          <span id="badges-user-handle"></span>
+        </div>
+      </div>
+
+      <div class="badges-notice">
+        <span class="badges-notice-icon">i</span>
+        <span>Badges take approx. 1–3 days to update on your profile.</span>
+      </div>
+
+      <h2 id="badges-title" class="visually-hidden">Game Badges</h2>
+
+      <div id="badges-login-panel" class="badges-login-panel">
+        <div class="badges-login-icon">🔒</div>
+        <h3>Sign in to Discord Web</h3>
+        <p>Before selecting badges, you need to sign in to Discord Web. A separate window will open for login.</p>
+        <button id="badges-login-btn" class="primary-button" type="button">Login to Discord Web</button>
+        <p class="badges-login-hint">After login completes, the badge selection will appear here.</p>
+      </div>
+
+      <div id="badges-select-panel" hidden>
+        <!-- Account stats: Earned / Pending / Remaining -->
+        <div id="badges-scan-result" class="badges-scan-result" hidden>
+          <div class="badges-scan-header">
+            <span class="badges-scan-title">Account stats</span>
+            <div class="badges-scan-actions">
+              <button id="badges-scan-btn" class="secondary-button badges-scan-btn" type="button">Re-check</button>
+              <button id="badges-clear-btn" class="secondary-button badges-scan-btn badges-clear-btn" type="button">Clear history</button>
+            </div>
+          </div>
+          <div id="badges-scan-body" class="badges-scan-body"></div>
+        </div>
+
+        <!-- Section 1: Game Variety -->
+        <div class="badge-group" data-section="variety">
+          <div class="badge-group-header">
+            <span class="badge-group-number">1</span>
+            <span class="badge-group-name">Game Variety</span>
+            <span class="badge-group-meta" id="variety-meta">0 games</span>
+            <span class="badge-custom-tag">Custom</span>
+          </div>
+          <div class="badge-row-wrapper">
+            <button type="button" class="badge-nav-arrow badge-nav-left" aria-label="Previous">‹</button>
+            <div class="badge-row">
+              <button type="button" class="badge-tile" data-value="2"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#5865f2"><path d="M17.5 6.5h-11C4 6.5 2 9.5 2 12c0 2 1 4 2.5 4.5 1.5.5 3-1 3.5-2h9c.5 1 2 2.5 3.5 2 1.5-.5 2.5-2.5 2.5-4.5 0-2.5-2-5.5-4.5-5.5zM8 12H6.5v1.5H5V12H3.5v-1.5H5V9h1.5v1.5H8V12zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg><span class="badge-name">Adventurer</span><span class="badge-req">2 games</span></button>
+              <button type="button" class="badge-tile" data-value="5"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#9b59b6"><path d="M17.5 6.5h-11C4 6.5 2 9.5 2 12c0 2 1 4 2.5 4.5 1.5.5 3-1 3.5-2h9c.5 1 2 2.5 3.5 2 1.5-.5 2.5-2.5 2.5-4.5 0-2.5-2-5.5-4.5-5.5zM8 12H6.5v1.5H5V12H3.5v-1.5H5V9h1.5v1.5H8V12zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg><span class="badge-name">Voyager</span><span class="badge-req">5 games</span></button>
+              <button type="button" class="badge-tile" data-value="10"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#eb459e"><path d="M17.5 6.5h-11C4 6.5 2 9.5 2 12c0 2 1 4 2.5 4.5 1.5.5 3-1 3.5-2h9c.5 1 2 2.5 3.5 2 1.5-.5 2.5-2.5 2.5-4.5 0-2.5-2-5.5-4.5-5.5zM8 12H6.5v1.5H5V12H3.5v-1.5H5V9h1.5v1.5H8V12zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg><span class="badge-name">Maverick</span><span class="badge-req">10 games</span></button>
+              <button type="button" class="badge-tile" data-value="15"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#ed4245"><path d="M17.5 6.5h-11C4 6.5 2 9.5 2 12c0 2 1 4 2.5 4.5 1.5.5 3-1 3.5-2h9c.5 1 2 2.5 3.5 2 1.5-.5 2.5-2.5 2.5-4.5 0-2.5-2-5.5-4.5-5.5zM8 12H6.5v1.5H5V12H3.5v-1.5H5V9h1.5v1.5H8V12zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg><span class="badge-name">Polymath</span><span class="badge-req">15 games</span></button>
+              <button type="button" class="badge-tile" data-value="20"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#faa61a"><path d="M17.5 6.5h-11C4 6.5 2 9.5 2 12c0 2 1 4 2.5 4.5 1.5.5 3-1 3.5-2h9c.5 1 2 2.5 3.5 2 1.5-.5 2.5-2.5 2.5-4.5 0-2.5-2-5.5-4.5-5.5zM8 12H6.5v1.5H5V12H3.5v-1.5H5V9h1.5v1.5H8V12zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg><span class="badge-name">Universalist</span><span class="badge-req">20 games</span></button>
+              <button type="button" class="badge-tile" data-value="30"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#57f287"><path d="M17.5 6.5h-11C4 6.5 2 9.5 2 12c0 2 1 4 2.5 4.5 1.5.5 3-1 3.5-2h9c.5 1 2 2.5 3.5 2 1.5-.5 2.5-2.5 2.5-4.5 0-2.5-2-5.5-4.5-5.5zM8 12H6.5v1.5H5V12H3.5v-1.5H5V9h1.5v1.5H8V12zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg><span class="badge-name">Master</span><span class="badge-req">30 games</span></button>
+              <button type="button" class="badge-tile" data-value="40"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#00b0f4"><path d="M17.5 6.5h-11C4 6.5 2 9.5 2 12c0 2 1 4 2.5 4.5 1.5.5 3-1 3.5-2h9c.5 1 2 2.5 3.5 2 1.5-.5 2.5-2.5 2.5-4.5 0-2.5-2-5.5-4.5-5.5zM8 12H6.5v1.5H5V12H3.5v-1.5H5V9h1.5v1.5H8V12zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg><span class="badge-name">Expert</span><span class="badge-req">40 games</span></button>
+              <button type="button" class="badge-tile" data-value="50"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#ff7a45"><path d="M17.5 6.5h-11C4 6.5 2 9.5 2 12c0 2 1 4 2.5 4.5 1.5.5 3-1 3.5-2h9c.5 1 2 2.5 3.5 2 1.5-.5 2.5-2.5 2.5-4.5 0-2.5-2-5.5-4.5-5.5zM8 12H6.5v1.5H5V12H3.5v-1.5H5V9h1.5v1.5H8V12zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg><span class="badge-name">Veteran</span><span class="badge-req">50 games</span></button>
+              <button type="button" class="badge-tile" data-value="60"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#ff5c5c"><path d="M17.5 6.5h-11C4 6.5 2 9.5 2 12c0 2 1 4 2.5 4.5 1.5.5 3-1 3.5-2h9c.5 1 2 2.5 3.5 2 1.5-.5 2.5-2.5 2.5-4.5 0-2.5-2-5.5-4.5-5.5zM8 12H6.5v1.5H5V12H3.5v-1.5H5V9h1.5v1.5H8V12zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg><span class="badge-name">Elite</span><span class="badge-req">60 games</span></button>
+              <button type="button" class="badge-tile" data-value="80"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#ff007a"><path d="M17.5 6.5h-11C4 6.5 2 9.5 2 12c0 2 1 4 2.5 4.5 1.5.5 3-1 3.5-2h9c.5 1 2 2.5 3.5 2 1.5-.5 2.5-2.5 2.5-4.5 0-2.5-2-5.5-4.5-5.5zM8 12H6.5v1.5H5V12H3.5v-1.5H5V9h1.5v1.5H8V12zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg><span class="badge-name">Legend</span><span class="badge-req">80 games</span></button>
+              <button type="button" class="badge-tile" data-value="100"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#f1c40f"><path d="M17.5 6.5h-11C4 6.5 2 9.5 2 12c0 2 1 4 2.5 4.5 1.5.5 3-1 3.5-2h9c.5 1 2 2.5 3.5 2 1.5-.5 2.5-2.5 2.5-4.5 0-2.5-2-5.5-4.5-5.5zM8 12H6.5v1.5H5V12H3.5v-1.5H5V9h1.5v1.5H8V12zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg><span class="badge-name">Mythic</span><span class="badge-req">100 games</span></button>
+            </div>
+            <button type="button" class="badge-nav-arrow badge-nav-right" aria-label="Next">›</button>
+          </div>
+        </div>
+
+        <!-- Section 2: Game Time -->
+        <div class="badge-group" data-section="time">
+          <div class="badge-group-header">
+            <span class="badge-group-number">2</span>
+            <span class="badge-group-name">Game Time</span>
+            <span class="badge-group-meta" id="time-meta">0 hrs</span>
+            <span class="badge-custom-tag">Custom</span>
+          </div>
+          <div class="badge-row-wrapper">
+            <button type="button" class="badge-nav-arrow badge-nav-left" aria-label="Previous">‹</button>
+            <div class="badge-row">
+              <button type="button" class="badge-tile" data-value="1"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#5865f2"><path d="M12 2c-1.5 3-4 5-4 8 0 1.5.5 2.5 1 3.5L12 22l3-8.5c.5-1 1-2 1-3.5 0-3-2.5-5-4-8zm0 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="badge-name">Initiate</span><span class="badge-req">1 hr</span></button>
+              <button type="button" class="badge-tile" data-value="5"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#9b59b6"><path d="M12 2c-1.5 3-4 5-4 8 0 1.5.5 2.5 1 3.5L12 22l3-8.5c.5-1 1-2 1-3.5 0-3-2.5-5-4-8zm0 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="badge-name">Novice</span><span class="badge-req">5 hrs</span></button>
+              <button type="button" class="badge-tile" data-value="20"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#eb459e"><path d="M12 2c-1.5 3-4 5-4 8 0 1.5.5 2.5 1 3.5L12 22l3-8.5c.5-1 1-2 1-3.5 0-3-2.5-5-4-8zm0 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="badge-name">Regular</span><span class="badge-req">20 hrs</span></button>
+              <button type="button" class="badge-tile" data-value="75"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#ed4245"><path d="M12 2c-1.5 3-4 5-4 8 0 1.5.5 2.5 1 3.5L12 22l3-8.5c.5-1 1-2 1-3.5 0-3-2.5-5-4-8zm0 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="badge-name">Adept</span><span class="badge-req">75 hrs</span></button>
+              <button type="button" class="badge-tile" data-value="150"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#faa61a"><path d="M12 2c-1.5 3-4 5-4 8 0 1.5.5 2.5 1 3.5L12 22l3-8.5c.5-1 1-2 1-3.5 0-3-2.5-5-4-8zm0 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="badge-name">Proficient</span><span class="badge-req">150 hrs</span></button>
+              <button type="button" class="badge-tile" data-value="300"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#57f287"><path d="M12 2c-1.5 3-4 5-4 8 0 1.5.5 2.5 1 3.5L12 22l3-8.5c.5-1 1-2 1-3.5 0-3-2.5-5-4-8zm0 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="badge-name">Devoted</span><span class="badge-req">300 hrs</span></button>
+              <button type="button" class="badge-tile" data-value="500"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#00b0f4"><path d="M12 2c-1.5 3-4 5-4 8 0 1.5.5 2.5 1 3.5L12 22l3-8.5c.5-1 1-2 1-3.5 0-3-2.5-5-4-8zm0 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="badge-name">Seasoned</span><span class="badge-req">500 hrs</span></button>
+              <button type="button" class="badge-tile" data-value="1000"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#ff7a45"><path d="M12 2c-1.5 3-4 5-4 8 0 1.5.5 2.5 1 3.5L12 22l3-8.5c.5-1 1-2 1-3.5 0-3-2.5-5-4-8zm0 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="badge-name">Ironclad</span><span class="badge-req">1,000 hrs</span></button>
+              <button type="button" class="badge-tile" data-value="2000"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#ff5c5c"><path d="M12 2c-1.5 3-4 5-4 8 0 1.5.5 2.5 1 3.5L12 22l3-8.5c.5-1 1-2 1-3.5 0-3-2.5-5-4-8zm0 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="badge-name">Unshakeable</span><span class="badge-req">2,000 hrs</span></button>
+              <button type="button" class="badge-tile" data-value="5000"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#f1c40f"><path d="M12 2c-1.5 3-4 5-4 8 0 1.5.5 2.5 1 3.5L12 22l3-8.5c.5-1 1-2 1-3.5 0-3-2.5-5-4-8zm0 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="badge-name">Eternal</span><span class="badge-req">5,000 hrs</span></button>
+            </div>
+            <button type="button" class="badge-nav-arrow badge-nav-right" aria-label="Next">›</button>
+          </div>
+        </div>
+
+        <!-- Section 3: HypeSquad -->
+        <div class="badge-group" data-section="hypesquad">
+          <div class="badge-group-header">
+            <span class="badge-group-number">3</span>
+            <span class="badge-group-name">HypeSquad</span>
+            <span class="badge-group-meta" id="hypesquad-meta">None</span>
+          </div>
+          <div class="badge-row-wrapper">
+            <div class="badge-row badge-row-3">
+              <button type="button" class="badge-tile" data-value="Bravery"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#9b59b6"><path d="M12 2L3 7v5c0 4.5 3.5 8.5 9 10 5.5-1.5 9-5.5 9-10V7l-9-5z"/></svg><span class="badge-name">Bravery</span></button>
+              <button type="button" class="badge-tile" data-value="Brilliance"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#e67e22"><path d="M12 2L3 7v5c0 4.5 3.5 8.5 9 10 5.5-1.5 9-5.5 9-10V7l-9-5z"/></svg><span class="badge-name">Brilliance</span></button>
+              <button type="button" class="badge-tile" data-value="Balance"><svg class="badge-icon" viewBox="0 0 24 24" fill="currentColor" style="color:#1abc9c"><path d="M12 2L3 7v5c0 4.5 3.5 8.5 9 10 5.5-1.5 9-5.5 9-10V7l-9-5z"/></svg><span class="badge-name">Balance</span></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Progress bars (above the action button) -->
+        <div id="badges-progress-area" class="badges-progress-area" hidden>
+          <div class="badge-progress-row" id="variety-progress-row" hidden>
+            <span class="progress-label">Variety</span>
+            <progress id="variety-progress" value="0" max="100"></progress>
+            <span id="variety-timer" class="badge-timer">0s</span>
+          </div>
+          <div class="badge-progress-row" id="time-progress-row" hidden>
+            <span class="progress-label">Time</span>
+            <progress id="time-progress" value="0" max="100"></progress>
+            <span id="time-timer" class="badge-timer">0s</span>
+          </div>
+          <div class="badge-progress-row" id="hypesquad-progress-row" hidden>
+            <span class="progress-label">HypeSquad</span>
+            <progress id="hypesquad-progress" value="0" max="100"></progress>
+            <span id="hypesquad-timer" class="badge-timer">0s</span>
+          </div>
+        </div>
+
+        <p id="badges-status" class="badges-status" role="status" aria-live="polite">Select at least one badge to start.</p>
+
+        <div class="badges-actions">
+          <button id="badges-action-btn" class="primary-button" type="button">Start Selected Badges</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
   <div id="logout-modal" class="modal-backdrop" hidden><div class="confirm-modal"><h2>Are you sure?</h2><p>Do you want to sign out of SB3 Quest Completer?</p><div class="confirm-actions"><button id="confirm-logout" class="primary-button">Yes</button><button id="cancel-logout" class="secondary-button">No</button></div></div></div>
   <div id="toast" class="toast" role="status"></div><script src="app.js"></script>
 </body>
