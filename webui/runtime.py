@@ -542,7 +542,7 @@ class WebRuntime:
         """يشغل Spoof للـ Game Variety + Game Time."""
         try:
             from science_client import ScienceClient
-            from science_session import open_discord_web_for_token
+            from session_extract import open_discord_web_for_token
         except ImportError as e:
             return {"ok": False, "error": f"missing_module: {e}"}
 
