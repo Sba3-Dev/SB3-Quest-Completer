@@ -187,8 +187,20 @@
   }
 
   let healthInFlight = false;
+  const AUTH_CHECK_TIMEOUT_MS = 180000;
+  let authTimeoutTimer = null;
+  function resetToLoginAfterTimeout() {
+    if (authTimeoutTimer) { clearTimeout(authTimeoutTimer); authTimeoutTimer = null; }
+    healthInFlight = false;
+    api()?.logout?.();
+    showScreen('login');
+    const status = $('auth-status');
+    if (status) status.textContent = 'The sign-in check timed out. Please sign in again.';
+    toast('Sign-in check timed out. Please sign in again.');
+  }
   function applyHealth(r) {
     if (!r || r.status === 'hold') return;
+    if (r.status === 'timeout') { resetToLoginAfterTimeout(); return; }
     if (r.latest) $('new-version').textContent = `v${r.latest}`;
     if (data.status === 'update') showScreen('update');
     else if (r.status === 'membership') showScreen('membership');
@@ -199,7 +211,18 @@
     const b = api();
     if (!b?.health_check || healthInFlight || !['splash','login','membership','main','update'].includes(state.screen)) return;
     healthInFlight = true;
-    try { applyHealth(await b.health_check(state.screen === 'splash')); }
+    if (state.screen === 'splash' || state.screen === 'login' || state.screen === 'membership') {
+      if (authTimeoutTimer) clearTimeout(authTimeoutTimer);
+      authTimeoutTimer = setTimeout(resetToLoginAfterTimeout, AUTH_CHECK_TIMEOUT_MS);
+    }
+    try {
+      const result = await Promise.race([
+        b.health_check(state.screen === 'splash'),
+        new Promise(resolve => setTimeout(() => resolve({ status: 'timeout' }), AUTH_CHECK_TIMEOUT_MS)),
+      ]);
+      applyHealth(result);
+      if (result?.status !== 'timeout' && authTimeoutTimer) { clearTimeout(authTimeoutTimer); authTimeoutTimer = null; }
+    }
     catch (_e) {}
     finally { healthInFlight = false; }
   }
