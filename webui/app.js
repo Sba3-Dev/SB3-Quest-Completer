@@ -6,6 +6,20 @@
   const api = () => window.pywebview && window.pywebview.api ? window.pywebview.api : null;
   const text = (v, f='') => String(v ?? f);
   const initials = n => text(n,'SB').trim().split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase() || 'SB';
+  const TRANSLATIONS = {
+    en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:'Join the server, then return here to verify your membership.', settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.' },
+    ar: { login_desc:'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.', membership_desc:'انضم إلى السيرفر، ثم ارجع إلى هنا للتحقق من عضويتك.', settings_note:'خصص لون الأداة وتحقق من التحديثات.', updates:'التحديثات', check_updates:'التحقق من التحديثات', app_color:'لون الأداة', language:'اللغة', support_desc:'انضم إلى سيرفر Discord الرسمي للحصول على الدعم والتحديثات ومشاركة المجتمع.' },
+  };
+  function applyLanguage(lang = 'en') {
+    const locale = TRANSLATIONS[lang] ? lang : 'en';
+    const dictionary = TRANSLATIONS[locale];
+    document.documentElement.lang = locale;
+    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.dataset.lang = locale;
+    document.querySelectorAll('[data-i18n]').forEach(el => { const key = el.dataset.i18n; if (dictionary[key]) el.textContent = dictionary[key]; });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => { const key = el.dataset.i18nTitle; if (dictionary[key]) el.title = dictionary[key]; });
+    document.querySelectorAll('.language-choice').forEach(b => b.classList.toggle('active', b.dataset.lang === locale));
+  }
   const THEMES = { white:{accent:'#eeeeee',accent2:'#ffffff',danger:'#5b5b5b',line:'#4a4a4a',card:'#292929',cardHover:'#303030',panel:'#202020',input:'#151515',bg:'#0f0f0f',text:'#f2f2f2',dim:'#d4d4d4',muted:'#969696',success:'#9ac7a2'}, black:{accent:'#8b8f99',accent2:'#c3c7ce',danger:'#3c3f47',line:'#30333a',card:'#202124',cardHover:'#24272d',panel:'#15171b',input:'#0f1013',bg:'#090a0c',text:'#eceef2',dim:'#c5c9d1',muted:'#8f96a3',success:'#9abfa4'}, midnight:{accent:'#238fca',accent2:'#58b8e8',danger:'#263e5a',line:'#233e52',card:'#122b3b',cardHover:'#183750',panel:'#0d1d29',input:'#081720',bg:'#071018',text:'#e9f6ff',dim:'#b9d7e9',muted:'#7ea5b8',success:'#8ac4a0'}, graphite:{accent:'#477fbe',accent2:'#78a7df',danger:'#3a4659',line:'#34485e',card:'#17283a',cardHover:'#0b1118',panel:'#121c28',input:'#0d151f',bg:'#0b1118',text:'#e9f1fb',dim:'#bfd1e7',muted:'#8198b2',success:'#91b99e'}, silver:{accent:'#31a9c1',accent2:'#67d2e2',danger:'#31505a',line:'#2e5962',card:'#173339',cardHover:'#1d424b',panel:'#102326',input:'#0b191b',bg:'#081214',text:'#e9fbfd',dim:'#c1e1e5',muted:'#7ea8ad',success:'#8fc4a0'}, red:{accent:'#8f1d2d',accent2:'#b52a3c',danger:'#3a1017',line:'#4a2530',card:'#151011',cardHover:'#211316',panel:'#0d0b0c',input:'#090808',bg:'#100609',text:'#f4eeee',dim:'#c8b9ba',muted:'#8c797b',success:'#82a98c'}, purple:{accent:'#8f5ac2',accent2:'#bd8ae8',danger:'#442b5e',line:'#49365f',card:'#2a1b3b',cardHover:'#362447',panel:'#1b1026',input:'#120a19',bg:'#0e0915',text:'#f4edff',dim:'#d0bee5',muted:'#9d87b4',success:'#9cc3a4'}, turquoise:{accent:'#36a9a4',accent2:'#69d4c8',danger:'#285650',line:'#285953',card:'#163733',cardHover:'#1d4542',panel:'#0e2422',input:'#091614',bg:'#071211',text:'#e8fffc',dim:'#b8ded8',muted:'#7eaaa4',success:'#91c6a0'} };
   const hexRgb = v => { const hex=String(v||'').replace('#',''); return /^[0-9a-f]{6}$/i.test(hex)?`${parseInt(hex.slice(0,2),16)},${parseInt(hex.slice(2,4),16)},${parseInt(hex.slice(4,6),16)}`:'199,46,73'; };
 
@@ -575,6 +589,11 @@
   $('settings-modal').addEventListener('click', e => { if (e.target.id === 'settings-modal') $('settings-modal').hidden = true; });
   document.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => applyTheme(b.dataset.theme));
   $('check-updates').onclick = checkUpdates;
+  document.querySelectorAll('.language-choice').forEach(button => button.onclick = () => {
+    const lang = button.dataset.lang || 'en';
+    applyLanguage(lang);
+    api()?.save_language?.(lang);
+  });
   $('close-support').onclick = () => { $('support-modal').hidden = true; };
   $('support-modal').addEventListener('click', e => { if (e.target.id === 'support-modal') $('support-modal').hidden = true; });
   $('join-support').onclick = () => api()?.open_support?.() || toast('Opening support server');
@@ -585,12 +604,24 @@
   $('badges-action-btn').addEventListener('click', onBadgeActionClick);
   const scanBtn = $('badges-scan-btn'); if (scanBtn) scanBtn.addEventListener('click', scanAccountBadges);
   const clearBtn = $('badges-clear-btn'); if (clearBtn) clearBtn.addEventListener('click', clearBadgeHistory);
+  $('logout-button').onclick = () => { $('logout-modal').hidden = false; };
   $('confirm-logout').onclick = () => { $('logout-modal').hidden = true; api()?.logout?.(); showScreen('login'); };
   $('cancel-logout').onclick = () => { $('logout-modal').hidden = true; };
   $('logout-modal').addEventListener('click', e => { if (e.target.id === 'logout-modal') $('logout-modal').hidden = true; });
   $('login-button').onclick = () => api()?.open_login?.() || toast('Opening Discord login');
   $('join-button').onclick = () => api()?.open_support?.() || toast('Opening support server');
-  $('refresh-membership').onclick = () => api()?.refresh_membership?.() || toast('Checking membership');
+  $('refresh-membership').onclick = async () => {
+    const bridge = api();
+    if (!bridge?.refresh_membership) { toast('Bridge not ready.'); return; }
+    setMembershipBusy(true, 'Checking your server membership…');
+    try {
+      const result = await bridge.refresh_membership();
+      if (result?.ok === false) setMembershipBusy(false, result.error || 'Could not check membership.');
+    } catch (e) {
+      setMembershipBusy(false, 'Could not check membership.');
+      toast(e?.message || 'Membership check failed');
+    }
+  };
   $('update-button').onclick = () => api()?.install_update?.() || toast('Starting update download');
   $('cancel-update').onclick = () => api()?.cancel_update?.() || toast('Cancelling update');
   $('window-minimize').onclick = () => api()?.minimize_window?.();
@@ -625,6 +656,7 @@
     notify: toast,
     showScreen,
     onBadgeLoginResult,
+    setMembershipBusy,
   };
 
   applyTheme(state.theme);
@@ -643,8 +675,11 @@
   window.addEventListener('pywebviewready', async () => {
     try {
       const bridge = api();
-      if (bridge?.bootstrap) bootstrap(await bridge.bootstrap());
-    if (data.language) applyLanguage(data.language);
+      const data = bridge?.bootstrap ? await bridge.bootstrap() : null;
+      if (data) {
+        bootstrap(data);
+        if (data.language && typeof applyLanguage === 'function') applyLanguage(data.language);
+      }
       bridge?.refresh_library?.();
       healthTick();
     } catch (e) {

@@ -331,11 +331,13 @@ class WebRuntime:
                 if valid:
                     with self.lock:
                         self.health_state = {"status": "main", "reason": "ok", "version": self.mina.VERSION}
-                    self._evaluate("window.sb3Web.showScreen('main'); window.pywebview.api.bootstrap().then(window.sb3Web.bootstrap)")
+                    self._evaluate("window.sb3Web.setMembershipBusy(false, 'Membership confirmed.'); window.sb3Web.showScreen('main'); window.pywebview.api.bootstrap().then(window.sb3Web.bootstrap)")
                     self.refresh_library()
                 else:
+                    self._evaluate("window.sb3Web.setMembershipBusy(false, 'Join the server first, then try again.')")
                     self._notify("You are not a member of the required server yet")
             except Exception as exc:
+                self._evaluate("window.sb3Web.setMembershipBusy(false, 'Could not check membership. Please try again.')")
                 self._notify(f"Membership check failed: {exc}")
         threading.Thread(target=w, daemon=True, name="sb3-web-membership").start()
 

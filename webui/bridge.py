@@ -96,9 +96,11 @@ class WebUiBridge:
         if self._on_support:
             self._on_support()
 
-    def refresh_membership(self) -> None:
+    def refresh_membership(self) -> dict[str, Any]:
         if self._on_membership:
             self._on_membership()
+            return {"ok": True, "checking": True}
+        return {"ok": False, "error": "not_implemented"}
 
     def logout(self) -> None:
         if self._on_logout:
