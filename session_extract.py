@@ -146,8 +146,12 @@ def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, str]:
                 print(f"[extract] still waiting... ({i * 2}s)")
             time.sleep(2)
 
-        print("[extract] timeout, no valid token")
+        print("[extract] timeout, no valid session found; closing login window")
         done.set()
+        try:
+            window.destroy()
+        except Exception:
+            pass
 
     def on_loaded() -> None:
         wins = list(getattr(webview, "windows", []) or [])
@@ -164,9 +168,27 @@ def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, str]:
     )
 
     wins = list(getattr(webview, "windows", []) or [])
-    if wins:
-        wins[-1].events.loaded += on_loaded
+    if not wins:
+        raise RuntimeError("Discord login window could not be created")
+    window = wins[-1]
+    window.events.loaded += on_loaded
+
+    def close_on_timeout() -> None:
+        if done.is_set():
+            return
+        print("[extract] timeout before a session was found; closing login window")
+        done.set()
+        try:
+            window.destroy()
+        except Exception:
+            pass
 
     # main thread only
-    webview.start(debug=False)
+    timer = threading.Timer(max(1, timeout_seconds), close_on_timeout)
+    timer.daemon = True
+    timer.start()
+    try:
+        webview.start(debug=False)
+    finally:
+        timer.cancel()
     return result

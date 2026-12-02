@@ -486,7 +486,13 @@
     document.body.classList.add('badge-login-active');
     try {
       const bridge = api();
-      if (!bridge?.login_discord_web) { toast('Bridge not ready.'); return; }
+      if (!bridge?.login_discord_web) {
+        btn.disabled = false; btn.textContent = 'Login to Discord Web';
+        state.badgeLoginActive = false;
+        document.body.classList.remove('badge-login-active');
+        toast('Bridge not ready.');
+        return;
+      }
       const result = await bridge.login_discord_web();
       if (!result?.ok) {
         toast('Login failed: ' + (result?.error || 'unknown'));
@@ -512,7 +518,10 @@
       toast('Logged in to Discord Web');
     } else {
       showBadgeLoginPanel();
-      toast('Login failed: ' + (result?.error || 'unknown'));
+      const error = result?.error || 'unknown';
+      if (error === 'empty_token') toast('Discord sign-in could not be confirmed. Close the Discord window and try again.');
+      else if (error === 'timeout') toast('Discord sign-in timed out. Finish signing in in the Discord window and try again.');
+      else toast('Login failed: ' + error);
     }
   }
 
