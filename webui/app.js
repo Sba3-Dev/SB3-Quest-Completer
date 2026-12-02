@@ -53,6 +53,13 @@
     $('update-panel').hidden = name !== 'update';
   }
 
+  function setMembershipBusy(busy, message = '') {
+    const button = $('refresh-membership');
+    const status = $('membership-status');
+    if (button) button.disabled = Boolean(busy);
+    if (status && message) status.textContent = message;
+  }
+
   function setAvatar(url, user = {}) {
     state.user = user; state.avatar = url || '';
     const img = $('account-avatar'), mi = $('menu-avatar'), fb = $('account-initials');
@@ -700,16 +707,21 @@
 
   window.addEventListener('pywebviewready', async () => {
     try {
-      clearTimeout(startupFallbackTimer);
       const bridge = api();
-      const data = bridge?.bootstrap ? await bridge.bootstrap() : null;
-      if (data) {
-        bootstrap(data);
-        if (data.language && typeof applyLanguage === 'function') applyLanguage(data.language);
-      }
+      if (!bridge?.bootstrap) throw new Error('WebView bridge is unavailable');
+      const data = await bridge.bootstrap();
+      if (!data || typeof data !== 'object') throw new Error('WebView bootstrap returned no state');
+      clearTimeout(startupFallbackTimer);
+      bootstrap(data);
+      if (data.language && typeof applyLanguage === 'function') applyLanguage(data.language);
       bridge?.refresh_library?.();
       healthTick();
     } catch (e) {
+      console.error('WebView startup failed:', e);
+      showScreen('login');
+      const status = $('auth-status');
+      if (status) status.textContent = 'Could not initialize the app bridge. Check your connection and retry.';
+      healthTick();
       toast('Web interface is running in safe preview mode');
     }
   });
