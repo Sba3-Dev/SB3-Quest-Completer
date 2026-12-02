@@ -669,6 +669,8 @@ def launch_web_ui() -> bool:
         on_run=lambda game_id: runtime_holder.get("runtime") and runtime_holder["runtime"].run_quest(game_id),
         on_stop=lambda game_id: runtime_holder.get("runtime") and runtime_holder["runtime"].stop_quest(game_id),
         on_stop_all=lambda: runtime_holder.get("runtime") and runtime_holder["runtime"].stop_all(),
+        on_badge_spoof=lambda: runtime_holder.get("runtime") and runtime_holder["runtime"].run_badge_spoof(),
+)
     )
 
     def on_loaded() -> None:
