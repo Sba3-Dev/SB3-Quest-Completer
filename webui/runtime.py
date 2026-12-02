@@ -537,6 +537,39 @@ class WebRuntime:
         self._sync_queue()
 
     def stop_all(self) -> None:
+
+        def run_badge_spoof(self) -> dict:
+        """يشغل Spoof للـ Game Variety + Game Time."""
+        try:
+            from science_client import ScienceClient
+            from science_session import open_discord_web_for_token
+        except ImportError as e:
+            return {"ok": False, "error": f"missing_module: {e}"}
+
+        session = open_discord_web_for_token(timeout_seconds=150)
+        auth = (session.get("authorization") or "").strip()
+        cookie = (session.get("cookie") or "").strip()
+
+        if not auth:
+            return {"ok": False, "error": "failed_to_extract_token"}
+
+        games = list(self.games or [])[:150]
+        if not games:
+            return {"ok": False, "error": "no_games_loaded"}
+
+        try:
+            client = ScienceClient(auth, cookie=cookie)
+            client.fetch_analytics_token()
+            batches = client.claim_playtime(games, hours_per_game=50.0)
+            return {
+                "ok": True,
+                "batches": batches,
+                "games": len(games),
+                "message": f"Sent {batches} batches for {len(games)} games"
+            }
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+        
         for game_id in list(self.active):
             self.stop_quest(str(game_id))
 
