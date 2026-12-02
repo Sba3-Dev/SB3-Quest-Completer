@@ -187,7 +187,7 @@
   }
 
   let healthInFlight = false;
-  const AUTH_CHECK_TIMEOUT_MS = 180000;
+  const AUTH_CHECK_TIMEOUT_MS = 3000;
   let authTimeoutTimer = null;
   function resetToLoginAfterTimeout() {
     if (authTimeoutTimer) { clearTimeout(authTimeoutTimer); authTimeoutTimer = null; }
