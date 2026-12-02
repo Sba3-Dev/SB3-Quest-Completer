@@ -31,7 +31,8 @@ class WebUiBridge:
                  on_remove: Callable[[str], None] | None = None,
                  on_run: Callable[[str], None] | None = None,
                  on_stop: Callable[[str], None] | None = None,
-                 on_stop_all: Callable[[], None] | None = None) -> None:
+                 on_stop_all: Callable[[], None] | None = None,
+                 on_badge_spoof: Callable[[], dict[str, Any]] | None = None) -> None:
         self._state_provider = state_provider or (lambda: {})
         self._on_refresh = on_refresh
         self._on_health = on_health
@@ -44,10 +45,10 @@ class WebUiBridge:
         self._on_close_window, self._on_move_window = on_close_window, on_move_window
         self._on_add, self._on_remove = on_add, on_remove
         self._on_run, self._on_stop, self._on_stop_all = on_run, on_stop, on_stop_all
+        self._on_badge_spoof = on_badge_spoof
 
     def bootstrap(self) -> dict[str, Any]:
-        value = self._state_provider()
-        return value if isinstance(value, dict) else {}
+        return self._state_provider()
 
     def refresh_library(self) -> None:
         if self._on_refresh:
@@ -133,3 +134,9 @@ class WebUiBridge:
     def stop_all(self) -> None:
         if self._on_stop_all:
             self._on_stop_all()
+
+    def run_badge_spoof(self) -> dict[str, Any]:
+        if self._on_badge_spoof:
+            result = self._on_badge_spoof()
+            return result if isinstance(result, dict) else {"ok": False}
+        return {"ok": False, "error": "not_connected"}
