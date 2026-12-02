@@ -700,7 +700,10 @@ class WebRuntime:
                 self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': 'timeout'})})")
                 return
             if not session_file or not session_file.exists():
-                self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': 'no_result_file'})})")
+                exit_code = getattr(process, "exitcode", None) if process else None
+                error = f"worker_exit_{exit_code}" if exit_code not in (None, 0) else "no_result_file"
+                print(f"[Badge login] Result file missing; {error}")
+                self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': error})})")
                 return
             try:
                 result = json.loads(session_file.read_text(encoding="utf-8"))

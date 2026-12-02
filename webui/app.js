@@ -521,6 +521,8 @@
       const error = result?.error || 'unknown';
       if (error === 'empty_token') toast('Discord sign-in could not be confirmed. Close the Discord window and try again.');
       else if (error === 'timeout') toast('Discord sign-in timed out. Finish signing in in the Discord window and try again.');
+      else if (error === 'no_result_file') toast('Discord login helper returned no result. Update the app and try again.');
+      else if (error.startsWith('worker_exit_')) toast('Discord login helper stopped unexpectedly. Update the app and try again (' + error + ').');
       else toast('Login failed: ' + error);
     }
   }
