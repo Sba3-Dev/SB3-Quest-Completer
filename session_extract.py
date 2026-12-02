@@ -1,4 +1,4 @@
-# science_session.py
+# session_extract.py
 from __future__ import annotations
 
 import json
@@ -13,43 +13,81 @@ except ImportError:
 
 
 def extract_discord_token_from_webview(window) -> dict[str, str]:
-    """
-    يسحب Authorization + cookie من جلسة Discord Web المفتوحة في WebView.
-    """
+    """يسحب Authorization token الحقيقي من Discord Web."""
     if not window:
         return {}
 
     js = r"""
     (function () {
+        function looksLikeToken(v) {
+            if (!v || typeof v !== 'string') return false;
+            v = v.replace(/^"|"$/g, '').trim();
+            if (v.length < 40) return false;
+            if (v.startsWith('{') || v.startsWith('[')) return false;
+            if (v.includes('locale') || v.includes(' ')) return false;
+            if (v.startsWith('mfa.') || v.includes('.')) return true;
+            return /^[A-Za-z0-9._-]+$/.test(v);
+        }
+
         try {
             let token = null;
 
-            // محاولة من webpack modules
+            // 1) webpack getToken
             try {
-                const req = webpackChunkdiscord_app.push([[Math.random()], {}, (r) => r]);
-                webpackChunkdiscord_app.pop();
+                const chunk = webpackChunkdiscord_app;
+                const req = chunk.push([[Math.random()], {}, (r) => r]);
+                chunk.pop();
                 for (const id in req.c) {
-                    const m = req.c[id]?.exports;
-                    if (!m) continue;
                     try {
-                        if (m?.default?.getToken) { token = m.default.getToken(); break; }
-                        if (m?.getToken) { token = m.getToken(); break; }
+                        const m = req.c[id] && req.c[id].exports;
+                        if (!m) continue;
+                        const cand =
+                            (m.default && m.default.getToken && m.default.getToken()) ||
+                            (m.getToken && m.getToken()) ||
+                            null;
+                        if (looksLikeToken(cand)) {
+                            token = String(cand).replace(/^"|"$/g, '');
+                            break;
+                        }
                     } catch (_) {}
                 }
             } catch (_) {}
 
-            // احتياطي من localStorage
+            // 2) localStorage carefully
             if (!token) {
-                for (let i = 0; i < localStorage.length; i++) {
-                    const key = localStorage.key(i);
-                    if (key && (key.includes("token") || key.includes("Token"))) {
-                        const val = localStorage.getItem(key);
-                        if (val && val.length > 30) {
-                            token = val.replace(/^"|"$/g, "");
+                try {
+                    for (let i = 0; i < localStorage.length; i++) {
+                        const key = localStorage.key(i) || '';
+                        const val = localStorage.getItem(key) || '';
+                        if (!val) continue;
+                        if (val.trim().startsWith('{') || val.trim().startsWith('[')) continue;
+                        if (looksLikeToken(val)) {
+                            token = val.replace(/^"|"$/g, '');
                             break;
                         }
                     }
-                }
+                } catch (_) {}
+            }
+
+            // 3) scan webpack exports text
+            if (!token) {
+                try {
+                    const chunk = webpackChunkdiscord_app;
+                    const req = chunk.push([[Math.random()], {}, (r) => r]);
+                    chunk.pop();
+                    for (const id in req.c) {
+                        try {
+                            const exp = req.c[id] && req.c[id].exports;
+                            if (!exp) continue;
+                            const raw = JSON.stringify(exp);
+                            const match = raw && raw.match(/"(mfa\.[A-Za-z0-9_-]+|[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,})"/);
+                            if (match && looksLikeToken(match[1])) {
+                                token = match[1];
+                                break;
+                            }
+                        } catch (_) {}
+                    }
+                } catch (_) {}
             }
 
             return JSON.stringify({
@@ -69,8 +107,11 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
         data = json.loads(raw) if isinstance(raw, str) else raw
         if not isinstance(data, dict):
             return {}
+        auth = str(data.get("authorization") or "").strip().replace('"', "")
+        if not auth or auth.startswith("{") or "locale" in auth:
+            return {"authorization": "", "cookie": str(data.get("cookie") or "").strip()}
         return {
-            "authorization": str(data.get("authorization") or "").strip(),
+            "authorization": auth,
             "cookie": str(data.get("cookie") or "").strip(),
         }
     except Exception:
@@ -78,24 +119,22 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
 
 
 def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, str]:
-    """
-    يفتح نافذة Discord Web، ينتظر تسجيل الدخول، ثم يرجع التوكن.
-    ملاحظة: لأن عندك webview.start() شغال أصلاً للواجهة الرئيسية،
-    هالدالة تفترض إنك بتناديها وأنت داخل نفس الـ event loop
-    أو تفتح نافذة إضافية.
-    """
+    """يفتح Discord Web ويسحب التوكن بعد تسجيل الدخول."""
     if not webview:
         raise RuntimeError("pywebview is required")
 
     result: dict[str, str] = {}
     done = threading.Event()
 
-    def try_extract(window):
-        for _ in range(max(1, timeout_seconds // 2)):
+    def try_extract(window: Any) -> None:
+        print("[extract] started, waiting for Discord login/session...")
+        for i in range(max(1, timeout_seconds // 2)):
             if done.is_set():
                 return
             data = extract_discord_token_from_webview(window)
-            if data.get("authorization"):
+            auth = (data.get("authorization") or "").strip()
+            if auth:
+                print("[extract] token candidate found:", auth[:20] + "...")
                 result.update(data)
                 done.set()
                 try:
@@ -103,28 +142,31 @@ def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, str]:
                 except Exception:
                     pass
                 return
+            if i % 5 == 0:
+                print(f"[extract] still waiting... ({i * 2}s)")
             time.sleep(2)
 
-    def on_loaded():
-        # نأخذ أول نافذة متاحة (أو النافذة اللي انفتحت)
+        print("[extract] timeout, no valid token")
+        done.set()
+
+    def on_loaded() -> None:
         wins = list(getattr(webview, "windows", []) or [])
         if not wins:
             return
         threading.Thread(target=try_extract, args=(wins[-1],), daemon=True).start()
 
-    window = webview.create_window(
+    webview.create_window(
         "Discord Login — SB3 Badge",
         "https://discord.com/app",
         width=1100,
         height=750,
         text_select=True,
     )
-    window.events.loaded += on_loaded
 
-    # مهم: لا تستدعي webview.start() هنا إذا الواجهة الرئيسية شغالة.
-    # إذا تبي تجربة سريعة منفصلة تقدر تسوي:
-    # webview.start(debug=False)
-    # لكن داخل التطبيق الحقيقي بنربطها من الـ Bridge.
+    wins = list(getattr(webview, "windows", []) or [])
+    if wins:
+        wins[-1].events.loaded += on_loaded
 
-    done.wait(timeout=timeout_seconds)
+    # main thread only
+    webview.start(debug=False)
     return result
