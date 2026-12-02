@@ -187,22 +187,18 @@
   }
 
   let healthInFlight = false;
-  const AUTH_CHECK_TIMEOUT_MS = 3000;
-  let authTimeoutTimer = null;
+  const AUTH_CHECK_TIMEOUT_MS = 45000;
   function resetToLoginAfterTimeout() {
-    if (authTimeoutTimer) { clearTimeout(authTimeoutTimer); authTimeoutTimer = null; }
-    healthInFlight = false;
-    api()?.logout?.();
     showScreen('login');
     const status = $('auth-status');
-    if (status) status.textContent = 'The sign-in check timed out. Please sign in again.';
-    toast('Sign-in check timed out. Please sign in again.');
+    if (status) status.textContent = 'The sign-in check timed out. Your session was kept. Please retry.';
+    toast('Sign-in check timed out. Your session was kept.');
   }
   function applyHealth(r) {
     if (!r || r.status === 'hold') return;
     if (r.status === 'timeout') { resetToLoginAfterTimeout(); return; }
     if (r.latest) $('new-version').textContent = `v${r.latest}`;
-    if (data.status === 'update') showScreen('update');
+    if (r.status === 'update') showScreen('update');
     else if (r.status === 'membership') showScreen('membership');
     else if (r.status === 'login') showScreen('login');
     else if (r.status === 'main') showScreen('main');
@@ -211,20 +207,19 @@
     const b = api();
     if (!b?.health_check || healthInFlight || !['splash','login','membership','main','update'].includes(state.screen)) return;
     healthInFlight = true;
-    if (state.screen === 'splash' || state.screen === 'login' || state.screen === 'membership') {
-      if (authTimeoutTimer) clearTimeout(authTimeoutTimer);
-      authTimeoutTimer = setTimeout(resetToLoginAfterTimeout, AUTH_CHECK_TIMEOUT_MS);
-    }
+    let timeoutId;
     try {
       const result = await Promise.race([
-        b.health_check(state.screen === 'splash'),
-        new Promise(resolve => setTimeout(() => resolve({ status: 'timeout' }), AUTH_CHECK_TIMEOUT_MS)),
+        b.health_check(true),
+        new Promise(resolve => { timeoutId = setTimeout(() => resolve({ status: 'timeout' }), AUTH_CHECK_TIMEOUT_MS); }),
       ]);
       applyHealth(result);
-      if (result?.status !== 'timeout' && authTimeoutTimer) { clearTimeout(authTimeoutTimer); authTimeoutTimer = null; }
     }
-    catch (_e) {}
-    finally { healthInFlight = false; }
+    catch (e) { console.warn('Health check failed:', e); }
+    finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      healthInFlight = false;
+    }
   }
 
   async function checkUpdates() {
