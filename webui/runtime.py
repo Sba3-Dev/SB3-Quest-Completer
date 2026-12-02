@@ -537,8 +537,10 @@ class WebRuntime:
         self._sync_queue()
 
     def stop_all(self) -> None:
+        for game_id in list(self.active):
+            self.stop_quest(str(game_id))
 
-        def run_badge_spoof(self) -> dict:
+    def run_badge_spoof(self) -> dict:
         """يشغل Spoof للـ Game Variety + Game Time."""
         try:
             from science_client import ScienceClient
@@ -569,9 +571,6 @@ class WebRuntime:
             }
         except Exception as e:
             return {"ok": False, "error": str(e)}
-        
-        for game_id in list(self.active):
-            self.stop_quest(str(game_id))
 
     def close(self) -> None:
         self.closed = True
@@ -670,7 +669,6 @@ def launch_web_ui() -> bool:
         on_stop=lambda game_id: runtime_holder.get("runtime") and runtime_holder["runtime"].stop_quest(game_id),
         on_stop_all=lambda: runtime_holder.get("runtime") and runtime_holder["runtime"].stop_all(),
         on_badge_spoof=lambda: runtime_holder.get("runtime") and runtime_holder["runtime"].run_badge_spoof(),
-)
     )
 
     def on_loaded() -> None:
