@@ -136,7 +136,8 @@ class WebRuntime:
                   f"https://cdn.discordapp.com/embed/avatars/{int(user_id) % 5 if user_id.isdigit() else 0}.png")
         return {
             "version": self.mina.VERSION,
-            "authenticated": bool(session.get("access_token")),
+            "authenticated": bool(session.get("refresh_token")),
+            "has_saved_session": bool(session.get("refresh_token")),
             "theme": theme,
             "language": self.load_language(),
             "user": user,
@@ -238,14 +239,7 @@ class WebRuntime:
                 return dict(self.health_state)
             self.health_busy = True
             self.health_checked_at = now
-            previous = dict(self.health_state)
         try:
-            session = self.mina.load_discord_session()
-            if not session.get("refresh_token"):
-                state = {"status": "login", "reason": "missing_session", "version": self.mina.VERSION}
-                with self.lock:
-                    self.health_state = state
-                return dict(state)
             if requests:
                 try:
                     r = requests.get(self.mina.UPDATE_MANIFEST_URL, headers=self.mina.HEADERS, timeout=(3, 8))
@@ -260,10 +254,16 @@ class WebRuntime:
                         return dict(state)
                 except Exception:
                     pass
+            session = self.mina.load_discord_session()
+            if not session.get("refresh_token"):
+                state = {"status": "login", "reason": "missing_session", "version": self.mina.VERSION}
+                with self.lock:
+                    self.health_state = state
+                return dict(state)
             valid, reason = self.mina.check_saved_discord_session(force_refresh=True)
             if not valid:
                 status = "membership" if reason == "not_in_guild" else "login"
-                if reason == "network" and previous.get("status") == "main":
+                if reason == "network" and session.get("refresh_token"):
                     status = "main"
                 state = {"status": status, "reason": reason, "version": self.mina.VERSION}
             else:

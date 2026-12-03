@@ -45,7 +45,7 @@ except ImportError:
     webview = None
 
 APP_NAME = "SB3 Quest Completer"
-VERSION = "0.9.4"
+VERSION = "0.9.5"
 # Set this to the raw URL of the public update.json file in your GitHub repository.
 # Example: https://raw.githubusercontent.com/OWNER/REPO/main/update.json
 UPDATE_MANIFEST_URL = os.getenv(
@@ -419,14 +419,16 @@ def clear_discord_session() -> None:
 
 def worker_json_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
     if not requests:
-        return {}
+        raise RuntimeError("Requests is not installed")
     response = requests.post(f"{DISCORD_AUTH_WORKER_URL}{endpoint}", json=payload, timeout=(5, 20))
+    if response.status_code in (408, 429) or response.status_code >= 500:
+        response.raise_for_status()
     try:
         data = response.json()
-    except ValueError:
-        data = {}
+    except ValueError as exc:
+        raise RuntimeError("Discord auth service returned an invalid response") from exc
     if not isinstance(data, dict):
-        return {}
+        raise RuntimeError("Discord auth service returned an invalid response")
     return data
 
 

@@ -1,24 +1,170 @@
 (() => {
   'use strict';
   const storage = (() => { try { const store = window.localStorage; return { get:(k,f)=>{try{return store.getItem(k)||f}catch(_){return f}}, set:(k,v)=>{try{store.setItem(k,v)}catch(_){}} }; } catch(_) { return { get:(_k,f)=>f, set:()=>{} }; } })();
-  const state = { games: [], queue: [], query: '', page: 0, pageSize: 84, theme: storage.get('sb3-theme','red'), user: {}, avatar: '', badgeLoginActive: false };
+  const state = { games: [], queue: [], query: '', page: 0, pageSize: 84, theme: storage.get('sb3-theme','red'), user: {}, avatar: '', badgeLoginActive: false, hasSavedSession: false };
   const $ = id => document.getElementById(id);
   const api = () => window.pywebview && window.pywebview.api ? window.pywebview.api : null;
   const text = (v, f='') => String(v ?? f);
   const initials = n => text(n,'SB').trim().split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase() || 'SB';
   const TRANSLATIONS = {
     en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:'Join the server, then return here to verify your membership.', settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.' },
-    ar: { login_desc:'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.', membership_desc:'انضم إلى السيرفر، ثم ارجع إلى هنا للتحقق من عضويتك.', settings_note:'خصص لون الأداة وتحقق من التحديثات.', updates:'التحديثات', check_updates:'التحقق من التحديثات', app_color:'لون الأداة', language:'اللغة', support_desc:'انضم إلى سيرفر Discord الرسمي للحصول على الدعم والتحديثات ومشاركة المجتمع.' },
+    ar: {
+      login_desc:'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.', membership_desc:'انضم إلى الخادم، ثم عُد إلى هنا للتحقق من عضويتك.',
+      settings_note:'خصّص لون الأداة وتحقق من وجود تحديثات.', updates:'التحديثات', check_updates:'التحقق من التحديثات', app_color:'لون الأداة', language:'اللغة',
+      support_desc:'انضم إلى خادم Discord الرسمي للحصول على المساعدة والتحديثات والدعم.',
+      'Join the server, then return here to verify your membership.':'انضم إلى الخادم، ثم عُد إلى هنا للتحقق من عضويتك.',
+      'Customize the app color and check for updates.':'خصّص لون التطبيق وتحقق من وجود تحديثات.', 'Updates':'التحديثات',
+      'Check for updates':'التحقق من التحديثات', 'App color':'لون التطبيق', 'Language':'اللغة',
+      'Join the official Discord server for help, updates and community support.':'انضم إلى خادم Discord الرسمي للحصول على المساعدة والتحديثات والدعم.',
+      'Unique signed-in accounts':'عدد الحسابات الفريدة التي سجلت الدخول', 'Window controls':'أزرار النافذة',
+      'Welcome To SB3 Tool':'مرحبًا بك في أداة SB3', 'Sign in with Discord':'تسجيل الدخول باستخدام Discord',
+      'Join the SB3 server':'انضم إلى خادم SB3', 'Join the server':'الانضمام إلى الخادم', 'Refresh membership':'إعادة التحقق من العضوية',
+      'Sign out':'تسجيل الخروج', 'A new update is available':'يتوفر تحديث جديد', 'Current version:':'الإصدار الحالي:', 'New version:':'الإصدار الجديد:',
+      'The update is required to continue.':'يلزم تثبيت التحديث للمتابعة.', 'Time remaining: calculating…':'الوقت المتبقي: جارٍ الحساب…',
+      'Update size: calculating…':'حجم التحديث: جارٍ الحساب…', 'Install update':'تثبيت التحديث', 'Cancel':'إلغاء', 'Badges':'الشارات',
+      'Featured Discord games':'ألعاب Discord المميزة', 'Preparing your library':'جارٍ تجهيز مكتبتك', 'Ready':'جاهز', 'Load more':'تحميل المزيد',
+      'Quest queue':'قائمة المهام', 'selected':'محدد', 'Stop all':'إيقاف الكل', 'Support':'الدعم', 'Settings':'الإعدادات',
+      'Classic black':'أسود كلاسيكي', 'Midnight blue':'أزرق ليلي', 'Graphite':'رمادي فحمي', 'Calm silver':'فضي هادئ',
+      'Black and red':'أسود وأحمر', 'Soft purple':'بنفسجي هادئ', 'Calm turquoise':'فيروزي هادئ', 'White':'أبيض', 'English':'الإنجليزية',
+      'SB3 Support Server':'خادم دعم SB3', 'Join Discord server':'الانضمام إلى خادم Discord', 'User':'المستخدم',
+      'Badges take approx. 1–3 days to update on your profile.':'قد تستغرق الشارات من يوم إلى 3 أيام لتظهر في ملفك الشخصي.',
+      'Game Badges':'شارات الألعاب', 'Sign in to Discord Web':'تسجيل الدخول إلى Discord Web',
+      'Before selecting badges, you need to sign in to Discord Web. A separate window will open for login.':'سجّل الدخول إلى Discord Web قبل اختيار الشارات. ستُفتح نافذة منفصلة لتسجيل الدخول.',
+      'Login to Discord Web':'تسجيل الدخول إلى Discord Web', 'After login completes, the badge selection will appear here.':'بعد اكتمال تسجيل الدخول، ستظهر خيارات الشارات هنا.',
+      'Account stats':'إحصاءات الحساب', 'Re-check':'إعادة الفحص', 'Clear history':'مسح السجل', 'Game Variety':'تنوع الألعاب',
+      'games':'ألعاب', 'Custom':'مخصص', 'Previous':'السابق', 'Next':'التالي', 'Game Time':'وقت اللعب', 'hrs':'ساعات', 'None':'لا يوجد',
+      'Adventurer':'مغامر', 'Voyager':'رحّالة', 'Maverick':'مستكشف', 'Polymath':'متعدد المواهب', 'Universalist':'شامل', 'Master':'خبير',
+      'Expert':'محترف', 'Veteran':'مخضرم', 'Elite':'نخبة', 'Legend':'أسطورة', 'Mythic':'خرافي', 'Initiate':'مبتدئ', 'Novice':'ناشئ',
+      'Regular':'منتظم', 'Adept':'ماهر', 'Proficient':'متقن', 'Devoted':'مخلص', 'Seasoned':'متمرس', 'Ironclad':'صلب',
+      'Unshakeable':'راسخ', 'Eternal':'أبدي', 'HypeSquad':'فريق الحماس', 'Bravery':'الشجاعة', 'Brilliance':'التألق', 'Balance':'التوازن',
+      'Variety':'التنوع', 'Time':'الوقت', 'Select at least one badge to start.':'اختر شارة واحدة على الأقل للبدء.',
+      'Start Selected Badges':'بدء الشارات المحددة', 'Are you sure?':'هل أنت متأكد؟',
+      'Do you want to sign out of SB3 Quest Completer?':'هل تريد تسجيل الخروج من SB3 Quest Completer؟', 'Yes':'نعم', 'No':'لا',
+      'Search games or Discord task ID':'ابحث عن لعبة أو معرّف مهمة Discord', 'Search':'بحث', 'Close':'إغلاق', 'Account':'الحساب',
+      'No games match your search.':'لا توجد ألعاب تطابق بحثك.', 'Your queue is empty.':'قائمة المهام فارغة.', 'Already in queue':'موجودة في القائمة بالفعل',
+      'Add':'إضافة', 'Run':'تشغيل', 'Stop':'إيقاف', 'Remove':'إزالة', 'Running':'قيد التشغيل', 'Showing':'عرض', 'of':'من',
+      'Added:':'أُضيفت:', 'Checking for updates…':'جارٍ التحقق من التحديثات…', 'A new update is available.':'يتوفر تحديث جديد.',
+      'You are up to date.':'لديك أحدث إصدار.', 'Could not check for updates.':'تعذر التحقق من التحديثات.',
+      'Ready:':'جاهز:', 'section(s) selected.':'قسم محدد.',
+      'Scanning…':'جارٍ الفحص…', 'Bridge not ready.':'الجسر غير جاهز.', 'History cleared':'تم مسح السجل', 'Clearing…':'جارٍ المسح…',
+      'Opening Discord login…':'جارٍ فتح تسجيل الدخول إلى Discord…', 'Login failed:':'فشل تسجيل الدخول:', 'Login error:':'خطأ في تسجيل الدخول:',
+      'Logged in to Discord Web':'تم تسجيل الدخول إلى Discord Web',
+      'Discord sign-in could not be confirmed. Close the Discord window and try again.':'تعذر تأكيد تسجيل الدخول إلى Discord. أغلق نافذته ثم حاول مجددًا.',
+      'Discord sign-in timed out. Finish signing in in the Discord window and try again.':'انتهت مهلة تسجيل الدخول إلى Discord. أكمل تسجيل الدخول في نافذته ثم حاول مجددًا.',
+      'Discord login helper returned no result. Update the app and try again.':'لم تُرجع أداة تسجيل الدخول نتيجة. حدّث التطبيق ثم حاول مجددًا.',
+      'Discord login helper stopped unexpectedly. Update the app and try again (':'توقفت أداة تسجيل الدخول بشكل غير متوقع. حدّث التطبيق ثم حاول مجددًا (',
+      'Please login to Discord Web first.':'سجّل الدخول إلى Discord Web أولًا.',
+      'Please select at least one badge':'اختر شارة واحدة على الأقل', 'Badge system running…':'نظام الشارات قيد التشغيل…',
+      'Badge system started':'بدأ نظام الشارات', 'Session expired. Please login again.':'انتهت صلاحية الجلسة. سجّل الدخول مجددًا.',
+      'Error:':'خطأ:', 'Badge system cancelled':'تم إلغاء نظام الشارات', 'Cancelled.':'تم الإلغاء.',
+      'Badge system completed. Check your Discord in 1-3 days.':'اكتمل نظام الشارات. تحقق من Discord خلال يوم إلى 3 أيام.',
+      'Badge system completed':'اكتمل نظام الشارات', 'Opening support server':'جارٍ فتح خادم الدعم',
+      'Checking your server membership…':'جارٍ التحقق من عضويتك في الخادم…', 'Could not check membership.':'تعذر التحقق من العضوية.',
+      'Membership check failed':'فشل التحقق من العضوية', 'Starting update download':'جارٍ بدء تنزيل التحديث', 'Cancelling update':'جارٍ إلغاء التحديث',
+      'Starting sign-in…':'جارٍ بدء تسجيل الدخول…', 'Could not initialize the app bridge. Check your connection and retry.':'تعذر تهيئة اتصال التطبيق. تحقق من اتصالك ثم حاول مجددًا.',
+      'Web interface is running in safe preview mode':'تعمل الواجهة في وضع المعاينة الآمن', 'The sign-in check timed out. Your session was kept. Please retry.':'انتهت مهلة التحقق من تسجيل الدخول. احتفظنا بجلستك؛ حاول مجددًا.',
+      'Sign-in check timed out. Your session was kept.':'انتهت مهلة التحقق من تسجيل الدخول. احتفظنا بجلستك.', 'Discord user':'مستخدم Discord',
+      'Verified PC launcher':'مشغّل حاسوب موثّق', 'Game':'لعبة', 'game(s)':'لعبة', 'Showing {shown} of {total}':'عرض {shown} من {total}',
+      '0 games':'0 ألعاب', '0 hrs':'0 ساعات', '1 hr':'ساعة واحدة', 'minimize':'تصغير', 'Maximize':'تكبير',
+      'Opening Discord login':'جارٍ فتح تسجيل الدخول إلى Discord', 'Unable to load account stats.':'تعذر تحميل إحصاءات الحساب.',
+      'Earned':'مكتسبة', 'Pending':'قيد الانتظار', 'Remaining':'متبقية', 'Could not load badge history.':'تعذر تحميل سجل الشارات.'
+      ,'Category':'الفئة', 'joined':'منضم', 'Not joined':'غير منضم', 'Scan failed:':'فشل الفحص:',
+      'Clear local badge history? This will reset Pending to 0.':'هل تريد مسح سجل الشارات المحلي؟ سيؤدي ذلك إلى إعادة «قيد الانتظار» إلى 0.',
+      'Badge catalog is unavailable (needs newer Discord build). Showing local history only.':'كتالوج الشارات غير متاح (يتطلب إصدار Discord أحدث). يُعرض السجل المحلي فقط.',
+      'Pending badges usually appear in 1–3 days.':'تظهر الشارات المعلقة عادةً خلال يوم إلى 3 أيام.',
+      'Signed in successfully':'تم تسجيل الدخول بنجاح', 'You can close this page and return to the app.':'يمكنك إغلاق هذه الصفحة والعودة إلى التطبيق.',
+      'Update required':'يلزم التحديث',
+      'Minimize':'تصغير', 'Show password':'إظهار كلمة المرور', 'Hide password':'إخفاء كلمة المرور',
+      'Join the server first, then try again.':'انضم إلى الخادم أولًا ثم حاول مجددًا.',
+      'Membership confirmed.':'تم تأكيد العضوية.', 'Could not check membership. Please try again.':'تعذر التحقق من العضوية. حاول مجددًا.',
+      'Discord login could not be completed':'تعذر إكمال تسجيل الدخول إلى Discord', 'You are not a member of the required server yet':'لست عضوًا في الخادم المطلوب بعد.',
+      'Check membership again':'التحقق من العضوية مجددًا', 'Badge Error:':'خطأ في نظام الشارات:', '0s':'0 ث'
+    }
   };
-  function applyLanguage(lang = 'en') {
-    const locale = TRANSLATIONS[lang] ? lang : 'en';
-    const dictionary = TRANSLATIONS[locale];
+  let activeLocale = storage.get('sb3-lang', 'en');
+  const AR_TO_EN = Object.fromEntries(Object.entries(TRANSLATIONS.ar).filter(([k,v]) => k !== v && !/^[a-z_]+$/.test(k)).map(([k,v]) => [v,k]));
+  function translated(value) {
+    const raw = String(value ?? '');
+    if (!raw.trim()) return raw;
+    const leading = (raw.match(/^\s*/) || [''])[0], trailing = (raw.match(/\s*$/) || [''])[0];
+    const core = raw.slice(leading.length, raw.length - trailing.length || undefined);
+    let english = AR_TO_EN[core] || core;
+    if (english === core) {
+      for (const [source, arabic] of Object.entries(TRANSLATIONS.ar).filter(([key]) => key.endsWith(':')).sort((a,b) => b[1].length - a[1].length)) {
+        if (core.startsWith(arabic)) { english = source + core.slice(arabic.length); break; }
+      }
+    }
+    if (english === core && activeLocale !== 'ar') {
+      let match = core.match(/^([\d,]+) ألعاب$/);
+      if (match) english = `${match[1]} games`;
+      match = core.match(/^([\d,]+) ساعات$/);
+      if (match) english = `${match[1]} hrs`;
+      match = core.match(/^([\d,]+) ساعة واحدة$/);
+      if (match) english = `${match[1]} hr`;
+      match = core.match(/^([\d,]+) مهام محددة$/);
+      if (match) english = `${match[1]} selected`;
+      match = core.match(/^عرض ([\d,]+) من ([\d,]+)$/);
+      if (match) english = `Showing ${match[1]} of ${match[2]}`;
+      match = core.match(/^([\d,]+) ث$/);
+      if (match) english = `${match[1]}s`;
+      match = core.match(/^قيد التشغيل · (.+)$/);
+      if (match) english = `Running · ${match[1]}`;
+      match = core.match(/^جاهز: تم تحديد (\d+) من الأقسام\.$/);
+      if (match) english = `Ready: ${match[1]} section(s) selected.`;
+    }
+    let localized = activeLocale === 'ar' ? (TRANSLATIONS.ar[english] || english) : english;
+    if (activeLocale === 'ar') {
+      let match = english.match(/^(\d[\d,]*) games$/);
+      if (match) localized = `${match[1]} ألعاب`;
+      match = english.match(/^(\d[\d,]*) hrs$/);
+      if (match) localized = `${match[1]} ساعات`;
+      match = english.match(/^(\d[\d,]*) selected$/);
+      if (match) localized = `${match[1]} مهام محددة`;
+      match = english.match(/^Showing ([\d,]+) of ([\d,]+)$/);
+      if (match) localized = `عرض ${match[1]} من ${match[2]}`;
+      match = english.match(/^(\d+)s$/);
+      if (match) localized = `${match[1]} ث`;
+      match = english.match(/^Running · (.+)$/);
+      if (match) localized = `قيد التشغيل · ${match[1]}`;
+      match = english.match(/^Ready: (\d+) section\(s\) selected\.$/);
+      if (match) localized = `جاهز: تم تحديد ${match[1]} من الأقسام.`;
+      match = english.match(/^Added: (.+)$/);
+      if (match) localized = `أُضيفت: ${match[1]}`;
+      if (english.startsWith('Login failed:')) localized = `فشل تسجيل الدخول:${english.slice('Login failed:'.length)}`;
+      else if (english.startsWith('Login error:')) localized = `خطأ في تسجيل الدخول:${english.slice('Login error:'.length)}`;
+      else if (english.startsWith('Badge Error:')) localized = `خطأ في نظام الشارات:${english.slice('Badge Error:'.length)}`;
+      else if (english.startsWith('Error:')) localized = `خطأ:${english.slice('Error:'.length)}`;
+      else if (english.startsWith('Scan failed:')) localized = `فشل الفحص:${english.slice('Scan failed:'.length)}`;
+      else if (english.startsWith('Discord login helper stopped unexpectedly. Update the app and try again (')) localized = `توقفت أداة تسجيل الدخول بشكل غير متوقع. حدّث التطبيق ثم حاول مجددًا (${english.slice('Discord login helper stopped unexpectedly. Update the app and try again ('.length)}`;
+    }
+    return leading + localized + trailing;
+  }
+  function localizeDOM(root = document.body) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.parentElement?.closest('.game-card h3,.queue-info strong,#menu-name,#badges-user-name,#badges-user-handle')) continue;
+      node.nodeValue = translated(node.nodeValue);
+    }
+    const attrs = ['placeholder', 'title', 'aria-label'];
+    if (root.nodeType === 1 && root.matches?.('[placeholder],[title],[aria-label]')) attrs.forEach(name => { if (root.hasAttribute(name)) root.setAttribute(name, translated(root.getAttribute(name))); });
+    root.querySelectorAll?.('[placeholder],[title],[aria-label]').forEach(el => attrs.forEach(name => { if (el.hasAttribute(name)) el.setAttribute(name, translated(el.getAttribute(name))); }));
+  }
+  function applyLanguage(lang = activeLocale) {
+    activeLocale = TRANSLATIONS[lang] ? lang : 'en';
+    const locale = activeLocale;
     document.documentElement.lang = locale;
-    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.dir = 'ltr';
+    document.body.dir = 'ltr';
     document.documentElement.dataset.lang = locale;
-    document.querySelectorAll('[data-i18n]').forEach(el => { const key = el.dataset.i18n; if (dictionary[key]) el.textContent = dictionary[key]; });
-    document.querySelectorAll('[data-i18n-title]').forEach(el => { const key = el.dataset.i18nTitle; if (dictionary[key]) el.title = dictionary[key]; });
+    storage.set('sb3-lang', locale);
+    localizeDOM(document.body);
     document.querySelectorAll('.language-choice').forEach(b => b.classList.toggle('active', b.dataset.lang === locale));
+    renderGames();
+    renderQueue();
+    updateBadgeMeta('variety'); updateBadgeMeta('time'); updateBadgeMeta('hypesquad');
+    updateBadgesStatus();
+    localizeDOM(document.body);
   }
   const THEMES = { white:{accent:'#eeeeee',accent2:'#ffffff',danger:'#5b5b5b',line:'#4a4a4a',card:'#292929',cardHover:'#303030',panel:'#202020',input:'#151515',bg:'#0f0f0f',text:'#f2f2f2',dim:'#d4d4d4',muted:'#969696',success:'#9ac7a2'}, black:{accent:'#8b8f99',accent2:'#c3c7ce',danger:'#3c3f47',line:'#30333a',card:'#202124',cardHover:'#24272d',panel:'#15171b',input:'#0f1013',bg:'#090a0c',text:'#eceef2',dim:'#c5c9d1',muted:'#8f96a3',success:'#9abfa4'}, midnight:{accent:'#238fca',accent2:'#58b8e8',danger:'#263e5a',line:'#233e52',card:'#122b3b',cardHover:'#183750',panel:'#0d1d29',input:'#081720',bg:'#071018',text:'#e9f6ff',dim:'#b9d7e9',muted:'#7ea5b8',success:'#8ac4a0'}, graphite:{accent:'#477fbe',accent2:'#78a7df',danger:'#3a4659',line:'#34485e',card:'#17283a',cardHover:'#0b1118',panel:'#121c28',input:'#0d151f',bg:'#0b1118',text:'#e9f1fb',dim:'#bfd1e7',muted:'#8198b2',success:'#91b99e'}, silver:{accent:'#31a9c1',accent2:'#67d2e2',danger:'#31505a',line:'#2e5962',card:'#173339',cardHover:'#1d424b',panel:'#102326',input:'#0b191b',bg:'#081214',text:'#e9fbfd',dim:'#c1e1e5',muted:'#7ea8ad',success:'#8fc4a0'}, red:{accent:'#8f1d2d',accent2:'#b52a3c',danger:'#3a1017',line:'#4a2530',card:'#151011',cardHover:'#211316',panel:'#0d0b0c',input:'#090808',bg:'#100609',text:'#f4eeee',dim:'#c8b9ba',muted:'#8c797b',success:'#82a98c'}, purple:{accent:'#8f5ac2',accent2:'#bd8ae8',danger:'#442b5e',line:'#49365f',card:'#2a1b3b',cardHover:'#362447',panel:'#1b1026',input:'#120a19',bg:'#0e0915',text:'#f4edff',dim:'#d0bee5',muted:'#9d87b4',success:'#9cc3a4'}, turquoise:{accent:'#36a9a4',accent2:'#69d4c8',danger:'#285650',line:'#285953',card:'#163733',cardHover:'#1d4542',panel:'#0e2422',input:'#091614',bg:'#071211',text:'#e8fffc',dim:'#b8ded8',muted:'#7eaaa4',success:'#91c6a0'} };
   const hexRgb = v => { const hex=String(v||'').replace('#',''); return /^[0-9a-f]{6}$/i.test(hex)?`${parseInt(hex.slice(0,2),16)},${parseInt(hex.slice(2,4),16)},${parseInt(hex.slice(4,6),16)}`:'199,46,73'; };
@@ -39,7 +185,7 @@
   }
 
   function toast(m) {
-    const el = $('toast'); el.textContent = m; el.classList.add('show');
+    const el = $('toast'); el.textContent = translated(m); el.classList.add('show');
     clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove('show'), 2400);
   }
 
@@ -57,7 +203,7 @@
     const button = $('refresh-membership');
     const status = $('membership-status');
     if (button) button.disabled = Boolean(busy);
-    if (status && message) status.textContent = message;
+    if (status && message) status.textContent = translated(message);
   }
 
   function setAvatar(url, user = {}) {
@@ -65,7 +211,7 @@
     const img = $('account-avatar'), mi = $('menu-avatar'), fb = $('account-initials');
     const n = user.global_name || user.username || 'SB';
     fb.textContent = initials(n);
-    $('menu-name').textContent = text(n, 'Discord user');
+    $('menu-name').textContent = text(n, translated('Discord user'));
     $('menu-handle').textContent = (user.username && user.username !== n) ? `@${user.username}` : '';
     if (url) {
       img.src = url; mi.src = url; img.hidden = false; mi.hidden = false; fb.hidden = true;
@@ -85,7 +231,7 @@
       return;
     }
     if (!f.length) {
-      const e = document.createElement('div'); e.className='empty-queue'; e.textContent='No games match your search.';
+      const e = document.createElement('div'); e.className='empty-queue'; e.textContent=translated('No games match your search.');
       grid.append(e); return;
     }
     f.slice(0, end).forEach(game => {
@@ -96,13 +242,13 @@
         im.onerror = () => { game.hasIcon=false; if (q) { im.remove(); } else { c.remove(); } };
         ic.replaceChildren(im);
       }
-      const t = document.createElement('h3'); t.textContent = text(game.name, 'Game');
-      const m = document.createElement('p'); m.textContent = text(game.platform, 'Verified PC launcher');
-      const b = document.createElement('button'); b.className='primary-button'; b.type='button'; b.textContent='Add';
+      const t = document.createElement('h3'); t.textContent = text(game.name, translated('Game'));
+      const m = document.createElement('p'); m.textContent = text(game.platform, translated('Verified PC launcher'));
+      const b = document.createElement('button'); b.className='primary-button'; b.type='button'; b.textContent=translated('Add');
       b.onclick = () => { api()?.add_to_queue?.(String(game.id)); addQueue(game); };
       c.append(ic, t, m, b); grid.append(c);
     });
-    $('library-count').textContent = `Showing ${end.toLocaleString()} of ${f.length.toLocaleString()}`;
+    $('library-count').textContent = translated(`Showing ${end.toLocaleString()} of ${f.length.toLocaleString()}`);
     $('load-more').hidden = end >= f.length;
   }
 
@@ -121,28 +267,28 @@
       if (!game.running) return;
       game.elapsed = (Number(game.elapsed)||0) + 1;
       const el = document.querySelector(`[data-queue-id="${String(game.id)}"] .queue-state`);
-      if (el) el.textContent = `Running · ${formatElapsed(game.elapsed)}`;
+      if (el) el.textContent = translated(`Running · ${formatElapsed(game.elapsed)}`);
     });
   }
 
   function renderQueue() {
     const l = $('queue-list'); l.replaceChildren();
-    $('queue-count').textContent = `${state.queue.length} selected`;
+    $('queue-count').textContent = translated(`${state.queue.length} selected`);
     $('stop-all').hidden = !state.queue.length;
     if (!state.queue.length) {
-      const e = document.createElement('div'); e.className='empty-queue'; e.textContent='Your queue is empty.';
+      const e = document.createElement('div'); e.className='empty-queue'; e.textContent=translated('Your queue is empty.');
       l.append(e); return;
     }
     state.queue.forEach(game => {
       const r = document.createElement('div'); r.className='queue-item'; r.dataset.queueId = String(game.id);
       const info = document.createElement('div'); info.className='queue-info';
-      const n = document.createElement('strong'); n.textContent = text(game.name, 'Game');
+      const n = document.createElement('strong'); n.textContent = text(game.name, translated('Game'));
       const m = document.createElement('span'); m.className='queue-state';
-      m.textContent = game.running ? `Running · ${formatElapsed(game.elapsed)}` : 'Ready';
+      m.textContent = game.running ? translated(`Running · ${formatElapsed(game.elapsed)}`) : translated('Ready');
       info.append(n, m);
       const run = document.createElement('button');
       run.className = `queue-action${game.running ? ' stop' : ''}`;
-      run.textContent = game.running ? 'Stop' : 'Run';
+      run.textContent = translated(game.running ? 'Stop' : 'Run');
       run.onclick = () => {
         const b = api();
         if (game.running) {
@@ -178,6 +324,7 @@
 
   function bootstrap(data) {
     if (!data) return;
+    state.hasSavedSession = Boolean(data.has_saved_session ?? data.authenticated);
     if (data.theme && THEMES[data.theme]) applyTheme(data.theme);
     if (data.version) {
       $('version-text').textContent = `v${data.version}`;
@@ -195,20 +342,41 @@
 
   let healthInFlight = false;
   const AUTH_CHECK_TIMEOUT_MS = 45000;
+  const STARTUP_SPLASH_MS = 2500;
+  const startupStartedAt = performance.now();
+  let bootstrapReady = false;
+  let startupReleased = false;
+  let startupReleaseTimer = null;
+  let pendingHealth = null;
   function resetToLoginAfterTimeout() {
-    showScreen('login');
+    showScreen(state.hasSavedSession ? 'main' : 'login');
     const status = $('auth-status');
-    if (status) status.textContent = 'The sign-in check timed out. Your session was kept. Please retry.';
+    if (status) status.textContent = translated('The sign-in check timed out. Your session was kept. Please retry.');
     toast('Sign-in check timed out. Your session was kept.');
   }
   function applyHealth(r) {
-    if (!r || r.status === 'hold') return;
+    if (!r || r.status === 'hold' || r.status === 'splash') return;
+    if (state.screen === 'splash' && !startupReleased) { pendingHealth = r; return; }
     if (r.status === 'timeout') { resetToLoginAfterTimeout(); return; }
     if (r.latest) $('new-version').textContent = `v${r.latest}`;
     if (r.status === 'update') showScreen('update');
     else if (r.status === 'membership') showScreen('membership');
     else if (r.status === 'login') showScreen('login');
     else if (r.status === 'main') showScreen('main');
+  }
+  function scheduleStartupRelease() {
+    if (!bootstrapReady || startupReleaseTimer) return;
+    const delay = Math.max(0, STARTUP_SPLASH_MS - (performance.now() - startupStartedAt));
+    startupReleaseTimer = setTimeout(() => {
+      startupReleased = true;
+      if (pendingHealth) {
+        const result = pendingHealth;
+        pendingHealth = null;
+        applyHealth(result);
+      } else {
+        showScreen(state.hasSavedSession ? 'main' : 'login');
+      }
+    }, delay);
   }
   async function healthTick() {
     const b = api();
@@ -230,13 +398,13 @@
   }
 
   async function checkUpdates() {
-    const s = $('settings-update-status'); s.textContent = 'Checking for updates…';
+    const s = $('settings-update-status'); s.textContent = translated('Checking for updates…');
     try {
       const r = await api()?.check_updates?.();
-      if (r?.status === 'update') { s.textContent = 'A new update is available.'; applyHealth(r); }
-      else if (r?.status === 'up_to_date') s.textContent = 'You are up to date.';
-      else s.textContent = 'Could not check for updates.';
-    } catch (_e) { s.textContent = 'Could not check for updates.'; }
+      if (r?.status === 'update') { s.textContent = translated('A new update is available.'); applyHealth(r); }
+      else if (r?.status === 'up_to_date') s.textContent = translated('You are up to date.');
+      else s.textContent = translated('Could not check for updates.');
+    } catch (_e) { s.textContent = translated('Could not check for updates.'); }
   }
 
   function showSupport() { $('support-modal').hidden = false; $('account-menu').hidden = true; }
@@ -251,12 +419,12 @@
     const meta = $(section + '-meta'); if (!meta) return;
     const sel = badgeSelection[section];
     if (!sel) {
-      meta.textContent = section === 'variety' ? '0 games' : section === 'time' ? '0 hrs' : 'None';
+      meta.textContent = translated(section === 'variety' ? '0 games' : section === 'time' ? '0 hrs' : 'None');
       return;
     }
-    if (section === 'variety') meta.textContent = sel.value + ' games';
-    else if (section === 'time') meta.textContent = parseInt(sel.value, 10).toLocaleString() + ' hrs';
-    else meta.textContent = sel.name;
+    if (section === 'variety') meta.textContent = translated(sel.value + ' games');
+    else if (section === 'time') meta.textContent = translated(parseInt(sel.value, 10).toLocaleString() + ' hrs');
+    else meta.textContent = translated(sel.name);
   }
 
   function bindBadgeTiles() {
@@ -316,12 +484,12 @@
     const status = $('badges-status');
     if (!status || !$('badges-action-btn')) return;
     if (badgeRunning) return;
-    status.textContent = count === 0 ? 'Select at least one badge to start.' : `Ready: ${count} section(s) selected.`;
+    status.textContent = translated(count === 0 ? 'Select at least one badge to start.' : `Ready: ${count} section(s) selected.`);
   }
 
   function updateBadgesUserInfo() {
     const user = state.user || {};
-    const name = user.global_name || user.username || 'User';
+    const name = user.global_name || user.username || translated('User');
     const handle = user.username ? '@' + user.username : '';
     const ne = $('badges-user-name'), he = $('badges-user-handle'), ae = $('badges-user-avatar');
     if (ne) ne.textContent = name;
@@ -409,11 +577,12 @@
     `);
 
     body.innerHTML = rows.join('');
+    localizeDOM(body);
   }
 
   async function scanAccountBadges() {
     const btn = $('badges-scan-btn');
-    if (btn) { btn.disabled = true; btn.textContent = 'Scanning…'; }
+    if (btn) { btn.disabled = true; btn.textContent = translated('Scanning…'); }
     try {
       const bridge = api();
       if (!bridge?.check_account_badges) { toast('Bridge not ready.'); return; }
@@ -422,14 +591,14 @@
     } catch (e) {
       renderScanResult({ ok: false, error: e?.message || String(e) });
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Re-check'; }
+      if (btn) { btn.disabled = false; btn.textContent = translated('Re-check'); }
     }
   }
 
   async function clearBadgeHistory() {
     const btn = $('badges-clear-btn'); if (!btn) return;
-    if (!confirm('Clear local badge history? This will reset Pending to 0.')) return;
-    btn.disabled = true; btn.textContent = 'Clearing…';
+    if (!confirm(translated('Clear local badge history? This will reset Pending to 0.'))) return;
+    btn.disabled = true; btn.textContent = translated('Clearing…');
     try {
       const bridge = api();
       if (bridge?.clear_badge_history) {
@@ -440,7 +609,7 @@
     } catch (e) {
       toast('Error: ' + (e?.message || e));
     } finally {
-      btn.disabled = false; btn.textContent = 'Clear history';
+      btn.disabled = false; btn.textContent = translated('Clear history');
     }
   }
 
@@ -456,7 +625,6 @@
     $('badges-select-panel').hidden = false;
     updateBadgesStatus();
     setupBadgeCarousels();
-    if (!badgeScanData) scanAccountBadges();
   }
 
   function showBadges() {
@@ -481,13 +649,13 @@
 
   async function loginDiscordWeb() {
     const btn = $('badges-login-btn'); if (!btn) return;
-    btn.disabled = true; btn.textContent = 'Opening Discord login…';
+    btn.disabled = true; btn.textContent = translated('Opening Discord login…');
     state.badgeLoginActive = true;
     document.body.classList.add('badge-login-active');
     try {
       const bridge = api();
       if (!bridge?.login_discord_web) {
-        btn.disabled = false; btn.textContent = 'Login to Discord Web';
+        btn.disabled = false; btn.textContent = translated('Login to Discord Web');
         state.badgeLoginActive = false;
         document.body.classList.remove('badge-login-active');
         toast('Bridge not ready.');
@@ -496,13 +664,13 @@
       const result = await bridge.login_discord_web();
       if (!result?.ok) {
         toast('Login failed: ' + (result?.error || 'unknown'));
-        btn.disabled = false; btn.textContent = 'Login to Discord Web';
+        btn.disabled = false; btn.textContent = translated('Login to Discord Web');
         state.badgeLoginActive = false;
         document.body.classList.remove('badge-login-active');
       }
     } catch (e) {
       toast('Login error: ' + (e?.message || e));
-      btn.disabled = false; btn.textContent = 'Login to Discord Web';
+      btn.disabled = false; btn.textContent = translated('Login to Discord Web');
       state.badgeLoginActive = false;
       document.body.classList.remove('badge-login-active');
     }
@@ -510,7 +678,7 @@
 
   function onBadgeLoginResult(result) {
     const btn = $('badges-login-btn');
-    if (btn) { btn.disabled = false; btn.textContent = 'Login to Discord Web'; }
+    if (btn) { btn.disabled = false; btn.textContent = translated('Login to Discord Web'); }
     state.badgeLoginActive = false;
     document.body.classList.remove('badge-login-active');
     if (result?.ok) {
@@ -531,11 +699,11 @@
     const btn = $('badges-action-btn');
     if (!btn) return;
     if (mode === 'running') {
-      btn.textContent = 'Cancel';
+      btn.textContent = translated('Cancel');
       btn.classList.add('cancel');
       badgeRunning = true;
     } else {
-      btn.textContent = 'Start Selected Badges';
+      btn.textContent = translated('Start Selected Badges');
       btn.classList.remove('cancel');
       badgeRunning = false;
     }
@@ -558,7 +726,7 @@
     bridge.start_badge_completion({ sections }).then(response => {
       if (response && response.ok) {
         setBadgeButton('running');
-        $('badges-status').textContent = 'Badge system running…';
+        $('badges-status').textContent = translated('Badge system running…');
         toast('Badge system started');
       } else {
         const err = response?.error || 'unknown';
@@ -576,7 +744,7 @@
     if (api()?.stop_badge_completion) api().stop_badge_completion();
     setBadgeButton('idle');
     $('badges-progress-area').hidden = true;
-    $('badges-status').textContent = 'Cancelled.';
+    $('badges-status').textContent = translated('Cancelled.');
     toast('Badge system cancelled');
   }
 
@@ -589,22 +757,21 @@
     const row = $(section + '-progress-row'); if (row) row.hidden = false;
     const p = $(section + '-progress'), t = $(section + '-timer');
     if (p) { p.max = total; p.value = current; }
-    if (t) t.textContent = remaining + 's';
+    if (t) t.textContent = translated(remaining + 's');
   };
 
   window.showBadgeError = function(message) {
     toast('Badge Error: ' + message);
     setBadgeButton('idle');
     $('badges-progress-area').hidden = true;
-    $('badges-status').textContent = 'Error: ' + message;
+    $('badges-status').textContent = translated('Error: ' + message);
   };
 
   window.badgeCompletionDone = function() {
     setBadgeButton('idle');
     $('badges-progress-area').hidden = true;
-    $('badges-status').textContent = 'Badge system completed. Check your Discord in 1-3 days.';
+    $('badges-status').textContent = translated('Badge system completed. Check your Discord in 1-3 days.');
     toast('Badge system completed');
-    scanAccountBadges();
   };
   // ========== [نهاية نظام الشارات] ==========
 
@@ -638,8 +805,6 @@
   $('badges-modal').addEventListener('click', e => { if (e.target.id === 'badges-modal') $('badges-modal').hidden = true; });
   $('badges-login-btn').addEventListener('click', loginDiscordWeb);
   $('badges-action-btn').addEventListener('click', onBadgeActionClick);
-  const scanBtn = $('badges-scan-btn'); if (scanBtn) scanBtn.addEventListener('click', scanAccountBadges);
-  const clearBtn = $('badges-clear-btn'); if (clearBtn) clearBtn.addEventListener('click', clearBadgeHistory);
   $('logout-button').onclick = () => { $('logout-modal').hidden = false; };
   $('confirm-logout').onclick = () => { $('logout-modal').hidden = true; api()?.logout?.(); showScreen('login'); };
   $('cancel-logout').onclick = () => { $('logout-modal').hidden = true; };
@@ -696,6 +861,7 @@
   };
 
   applyTheme(state.theme);
+  applyLanguage(activeLocale);
   showScreen('splash');
   renderGames();
   renderQueue();
@@ -708,30 +874,25 @@
     healthTick();
   }, 1000);
 
-  let startupFallbackTimer = setTimeout(() => {
-    if (state.screen === 'splash') {
-      showScreen('login');
-      toast('Starting sign-in…');
-      healthTick();
-    }
-  }, 5000);
-
   window.addEventListener('pywebviewready', async () => {
     try {
       const bridge = api();
       if (!bridge?.bootstrap) throw new Error('WebView bridge is unavailable');
       const data = await bridge.bootstrap();
       if (!data || typeof data !== 'object') throw new Error('WebView bootstrap returned no state');
-      clearTimeout(startupFallbackTimer);
       bootstrap(data);
       if (data.language && typeof applyLanguage === 'function') applyLanguage(data.language);
+      bootstrapReady = true;
+      scheduleStartupRelease();
       bridge?.refresh_library?.();
       healthTick();
     } catch (e) {
       console.error('WebView startup failed:', e);
-      showScreen('login');
+      bootstrapReady = true;
+      pendingHealth = { status: 'login' };
+      scheduleStartupRelease();
       const status = $('auth-status');
-      if (status) status.textContent = 'Could not initialize the app bridge. Check your connection and retry.';
+      if (status) status.textContent = translated('Could not initialize the app bridge. Check your connection and retry.');
       healthTick();
       toast('Web interface is running in safe preview mode');
     }
