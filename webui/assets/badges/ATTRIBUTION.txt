@@ -1,0 +1,5 @@
+Discord badge SVG artwork is from mezotv/discord-badges (MIT License):
+https://github.com/mezotv/discord-badges
+
+The source repository identifies the Game Time and Game Variety badge artwork as Discord CDN assets.
+Discord and its marks belong to Discord Inc. These files are included as visual references in this community project.

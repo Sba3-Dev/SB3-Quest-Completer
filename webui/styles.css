@@ -554,3 +554,11 @@ html, body { direction: ltr; }
 .icon-button.is-loading .refresh-glyph{display:block;animation:spin-refresh .75s linear infinite}
 @keyframes spin-refresh{to{transform:rotate(360deg)}}
 @media (max-width:700px){.topbar-users{gap:7px}.user-count{gap:5px;padding:0 7px}}
+
+
+/* Discord badge artwork, minimal login card, and left-aligned user count */
+.badges-login-icon{display:grid;place-items:center;margin:4px auto 16px;width:62px;height:62px;border-radius:18px;background:rgba(88,101,242,.14);color:#5865f2;box-shadow:0 0 28px rgba(88,101,242,.18)}
+.badges-login-icon svg{display:block;width:40px;height:40px}
+.badges-login-panel .primary-button{min-width:210px;padding:11px 22px}
+.badge-icon{width:40px;height:40px;object-fit:contain;filter:drop-shadow(0 3px 7px rgba(0,0,0,.42))}
+#user-count{order:-1;margin-right:0}

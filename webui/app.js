@@ -143,7 +143,7 @@
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walker.nextNode())) {
-      if (node.parentElement?.closest('.game-card h3,.queue-info strong,#menu-name,#badges-user-name,#badges-user-handle')) continue;
+      if (node.parentElement?.closest('.game-card h3,.queue-info strong,#menu-name,#badges-user-name,#badges-user-handle,.badge-name,.badge-group-name')) continue;
       node.nodeValue = translated(node.nodeValue);
     }
     const attrs = ['placeholder', 'title', 'aria-label'];
@@ -398,13 +398,19 @@
   }
 
   async function checkUpdates() {
-    const s = $('settings-update-status'); s.textContent = translated('Checking for updates…');
+    const s = $('settings-update-status');
+    const button = $('check-updates');
+    s.textContent = translated('Checking for updates…');
+    button.disabled = true;
     try {
       const r = await api()?.check_updates?.();
-      if (r?.status === 'update') { s.textContent = translated('A new update is available.'); applyHealth(r); }
-      else if (r?.status === 'up_to_date') s.textContent = translated('You are up to date.');
+      if (r?.status === 'update') {
+        $('settings-modal').hidden = true;
+        applyHealth(r);
+      } else if (r?.status === 'up_to_date') s.textContent = translated('You are up to date.');
       else s.textContent = translated('Could not check for updates.');
     } catch (_e) { s.textContent = translated('Could not check for updates.'); }
+    finally { button.disabled = false; }
   }
 
   function showSupport() { $('support-modal').hidden = false; $('account-menu').hidden = true; }
@@ -424,7 +430,7 @@
     }
     if (section === 'variety') meta.textContent = translated(sel.value + ' games');
     else if (section === 'time') meta.textContent = translated(parseInt(sel.value, 10).toLocaleString() + ' hrs');
-    else meta.textContent = translated(sel.name);
+    else meta.textContent = sel.name;
   }
 
   function bindBadgeTiles() {
