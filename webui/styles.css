@@ -296,6 +296,12 @@ html,body{background:var(--bg)}body:before,body:after{display:none}.app-shell{ba
   padding: 10px 22px;
   display: block;
 }
+.badges-login-status {
+  margin: 10px auto 0 !important;
+  color: #faa61a !important;
+  font-size: 11px !important;
+  line-height: 1.5;
+}
 .badges-login-hint {
   font-size: 11px !important;
   margin-top: 12px !important;
@@ -385,6 +391,12 @@ html,body{background:var(--bg)}body:before,body:after{display:none}.app-shell{ba
 /* Action button (single Start/Cancel) */
 .badges-actions { margin-top: 8px; }
 .badges-actions .primary-button { width: 100%; }
+.badges-actions .primary-button:disabled {
+  opacity: .42;
+  filter: saturate(.55);
+  box-shadow: none !important;
+  cursor: not-allowed;
+}
 .badges-actions .primary-button.cancel {
   background: linear-gradient(135deg, #b52a3c, #7a1020) !important;
   box-shadow: 0 5px 15px rgba(181, 42, 60, 0.35) !important;
@@ -397,109 +409,32 @@ html,body{background:var(--bg)}body:before,body:after{display:none}.app-shell{ba
   font-size: 11px;
   line-height: 1.6;
 }
-
-/* Stats table (Earned/Pending/Remaining) */
-.badges-scan-result {
-  margin: 0 0 14px;
-  padding: 12px 14px;
+.badges-status.error { color: #faa61a; }
+.badge-selection-receipt {
+  margin: 14px 0 2px;
+  padding: 10px 12px;
   background: var(--input);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 9px;
 }
-.badges-scan-header {
+.badge-selection-receipt[hidden] { display: none; }
+.badge-receipt-heading {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 700;
+}
+.badge-receipt-items { display: flex; flex-direction: column; gap: 5px; }
+.badge-receipt-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11px;
 }
-.badges-scan-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--accent-2);
-  letter-spacing: 0.5px;
-}
-.badges-scan-actions { display: flex; gap: 6px; }
-.badges-scan-btn {
-  width: auto !important;
-  margin: 0 !important;
-  padding: 5px 10px !important;
-  font-size: 10.5px !important;
-}
-.badges-clear-btn {
-  color: #faa61a !important;
-  border-color: rgba(250, 166, 26, 0.4) !important;
-}
-.badges-scan-body { font-size: 12px; color: var(--text); }
-
-.badges-stats-table { display: flex; flex-direction: column; gap: 4px; }
-.badges-stats-row {
-  display: grid;
-  grid-template-columns: 90px 1fr 1fr 1fr;
-  gap: 8px;
-  align-items: center;
-  padding: 6px 0;
-  border-bottom: 1px dashed var(--line);
-}
-.badges-stats-row:last-child { border-bottom: 0; }
-.badges-stats-row.header {
-  font-size: 9.5px;
-  font-weight: 700;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 4px;
-}
-.badges-stats-name {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-}
-.badges-stats-cell {
-  text-align: center;
-  padding: 4px 2px;
-  border-radius: 6px;
-}
-.badges-stats-cell b {
-  display: block;
-  font-size: 14px;
-  font-weight: 700;
-}
-.badges-stats-cell small {
-  display: block;
-  font-size: 9px;
-  color: var(--muted);
-  margin-top: 1px;
-}
-.badges-stats-cell.earned { background: rgba(130, 169, 140, 0.12); }
-.badges-stats-cell.earned b { color: var(--success); }
-.badges-stats-cell.pending { background: rgba(250, 166, 26, 0.12); }
-.badges-stats-cell.pending b { color: #faa61a; }
-.badges-stats-cell.remaining { background: rgba(88, 101, 242, 0.1); }
-.badges-stats-cell.remaining b { color: #8ea1ff; }
-.badges-stats-cell.hypesquad-full {
-  grid-column: span 3;
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  align-items: center;
-}
-.badges-scan-error {
-  font-size: 11.5px;
-  color: #faa61a;
-  line-height: 1.5;
-  padding: 6px 0;
-}
-.badges-scan-hint {
-  font-size: 10px;
-  color: var(--muted);
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-  line-height: 1.5;
-}
+.badge-receipt-label { color: var(--muted); }
+.badge-receipt-value { color: var(--text); font-weight: 700; }
 
 .visually-hidden {
   position: absolute;

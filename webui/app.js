@@ -32,7 +32,7 @@
       'Game Badges':'شارات الألعاب', 'Sign in to Discord Web':'تسجيل الدخول إلى Discord Web', 'Sign in with Discord to use this feature.':'سجّل الدخول إلى Discord لاستخدام هذه الميزة.', 'Continue with Discord':'المتابعة باستخدام Discord',
       'Before selecting badges, you need to sign in to Discord Web. A separate window will open for login.':'سجّل الدخول إلى Discord Web قبل اختيار الشارات. ستُفتح نافذة منفصلة لتسجيل الدخول.',
       'Login to Discord Web':'تسجيل الدخول إلى Discord Web', 'After login completes, the badge selection will appear here.':'بعد اكتمال تسجيل الدخول، ستظهر خيارات الشارات هنا.',
-      'Account stats':'إحصاءات الحساب', 'Re-check':'إعادة الفحص', 'Clear history':'مسح السجل', 'Game Variety':'تنوع الألعاب',
+      'Selection summary':'ملخص الاختيار', 'Game Variety':'تنوع الألعاب',
       'games':'ألعاب', 'Custom':'مخصص', 'Games (1–100)':'الألعاب (1–100)', 'Hours (1–5000)':'الساعات (1–5000)', 'Completed':'مكتملة', 'Value already completed':'هذه القيمة مكتملة بالفعل.', 'Enter a valid whole number within the allowed maximum.':'أدخل عددًا صحيحًا ضمن الحد الأقصى المسموح.', 'Previous':'السابق', 'Next':'التالي', 'Game Time':'وقت اللعب', 'hrs':'ساعات', 'None':'لا يوجد',
       'Adventurer':'مغامر', 'Voyager':'رحّالة', 'Maverick':'مستكشف', 'Polymath':'متعدد المواهب', 'Universalist':'شامل', 'Master':'خبير',
       'Expert':'محترف', 'Veteran':'مخضرم', 'Elite':'نخبة', 'Legend':'أسطورة', 'Mythic':'خرافي', 'Initiate':'مبتدئ', 'Novice':'ناشئ',
@@ -48,7 +48,7 @@
       'Added:':'أُضيفت:', 'Checking for updates…':'جارٍ التحقق من التحديثات…', 'A new update is available.':'يتوفر تحديث جديد.',
       'You are up to date.':'لديك أحدث إصدار.', 'Could not check for updates.':'تعذر التحقق من التحديثات.',
       'Ready:':'جاهز:', 'section(s) selected.':'قسم محدد.',
-      'Scanning…':'جارٍ الفحص…', 'Bridge not ready.':'الجسر غير جاهز.', 'History cleared':'تم مسح السجل', 'Clearing…':'جارٍ المسح…',
+      'Bridge not ready.':'الجسر غير جاهز.',
       'Opening Discord login…':'جارٍ فتح تسجيل الدخول إلى Discord…', 'Login failed:':'فشل تسجيل الدخول:', 'Login error:':'خطأ في تسجيل الدخول:',
       'Logged in to Discord Web':'تم تسجيل الدخول إلى Discord Web',
       'Discord sign-in could not be confirmed. Close the Discord window and try again.':'تعذر تأكيد تسجيل الدخول إلى Discord. أغلق نافذته ثم حاول مجددًا.',
@@ -68,12 +68,7 @@
       'Sign-in check timed out. Your session was kept.':'انتهت مهلة التحقق من تسجيل الدخول. احتفظنا بجلستك.', 'Discord user':'مستخدم Discord',
       'Verified PC launcher':'مشغّل حاسوب موثّق', 'Game':'لعبة', 'game(s)':'لعبة', 'Showing {shown} of {total}':'عرض {shown} من {total}',
       '0 games':'0 ألعاب', '0 hrs':'0 ساعات', '1 hr':'ساعة واحدة', 'minimize':'تصغير', 'Maximize':'تكبير',
-      'Opening Discord login':'جارٍ فتح تسجيل الدخول إلى Discord', 'Unable to load account stats.':'تعذر تحميل إحصاءات الحساب.',
-      'Earned':'مكتسبة', 'Pending':'قيد الانتظار', 'Remaining':'متبقية', 'Could not load badge history.':'تعذر تحميل سجل الشارات.'
-      ,'Category':'الفئة', 'joined':'منضم', 'Not joined':'غير منضم', 'Scan failed:':'فشل الفحص:',
-      'Clear local badge history? This will reset Pending to 0.':'هل تريد مسح سجل الشارات المحلي؟ سيؤدي ذلك إلى إعادة «قيد الانتظار» إلى 0.',
-      'Badge catalog is unavailable (needs newer Discord build). Showing local history only.':'كتالوج الشارات غير متاح (يتطلب إصدار Discord أحدث). يُعرض السجل المحلي فقط.',
-      'Pending badges usually appear in 1–3 days.':'تظهر الشارات المعلقة عادةً خلال يوم إلى 3 أيام.',
+      'Opening Discord login':'جارٍ فتح تسجيل الدخول إلى Discord', 'Scan failed:':'فشل الفحص:',
       'Signed in successfully':'تم تسجيل الدخول بنجاح', 'You can close this page and return to the app.':'يمكنك إغلاق هذه الصفحة والعودة إلى التطبيق.',
       'Update required':'يلزم التحديث',
       'Minimize':'تصغير', 'Show password':'إظهار كلمة المرور', 'Hide password':'إخفاء كلمة المرور',
@@ -488,6 +483,44 @@
     else meta.textContent = sel.name;
   }
 
+  function renderBadgeReceipt() {
+    const receipt = $('badge-selection-receipt');
+    const list = $('badge-selection-items');
+    if (!receipt || !list) return;
+    const rows = [];
+    if (badgeSelection.variety) rows.push(['Game Variety', translated(`${badgeSelection.variety.value} games`)]);
+    if (badgeSelection.time) rows.push(['Game Time', translated(`${Number(badgeSelection.time.value).toLocaleString('en')} hrs`)]);
+    if (badgeSelection.hypesquad) rows.push(['HypeSquad', translated(badgeSelection.hypesquad.value)]);
+    list.replaceChildren();
+    rows.forEach(([label, value]) => {
+      const row = document.createElement('div');
+      row.className = 'badge-receipt-row';
+      const name = document.createElement('span');
+      name.className = 'badge-receipt-label';
+      name.textContent = translated(label);
+      const amount = document.createElement('strong');
+      amount.className = 'badge-receipt-value';
+      amount.textContent = value;
+      row.append(name, amount);
+      list.append(row);
+    });
+    receipt.hidden = rows.length === 0;
+  }
+
+  function showBadgeInlineError(message) {
+    const status = $('badges-status');
+    if (!status) return;
+    status.classList.add('error');
+    status.textContent = translated(message);
+  }
+
+  function showBadgeLoginError(message) {
+    const status = $('badges-login-status');
+    if (!status) return;
+    status.hidden = false;
+    status.textContent = translated(message);
+  }
+
   function earnedBadgeValue(section) {
     if (!badgeScanData?.ok) return 0;
     return Math.max(0, Number(badgeScanData[section]?.earned) || 0);
@@ -560,12 +593,12 @@
     const minimum = Number(input.min);
     const maximum = Number(input.max);
     if (!Number.isInteger(value) || value < minimum || value > maximum) {
-      toast('Enter a valid whole number within the allowed maximum.');
+      showBadgeInlineError('Enter a valid whole number within the allowed maximum.');
       input.focus();
       return;
     }
     if (badgeScanData?.ok && value <= earnedBadgeValue(section)) {
-      toast('Value already completed');
+      showBadgeInlineError('Value already completed');
       input.focus();
       return;
     }
@@ -655,8 +688,12 @@
   function updateBadgesStatus() {
     const count = [badgeSelection.variety, badgeSelection.time, badgeSelection.hypesquad].filter(Boolean).length;
     const status = $('badges-status');
-    if (!status || !$('badges-action-btn')) return;
-    if (badgeRunning) return;
+    const button = $('badges-action-btn');
+    renderBadgeReceipt();
+    if (!status || !button) return;
+    if (badgeRunning) { button.disabled = false; return; }
+    button.disabled = count === 0;
+    status.classList.remove('error');
     status.textContent = translated(count === 0 ? 'Select at least one badge to start.' : `Ready: ${count} section(s) selected.`);
   }
 
@@ -670,121 +707,19 @@
     if (ae && state.avatar) ae.src = state.avatar;
   }
 
-  function renderScanResult(data) {
-    const wrap = $('badges-scan-result'), body = $('badges-scan-body');
-    if (!wrap || !body) return;
-    wrap.hidden = false;
-    if (!data || !data.ok) {
-      body.innerHTML = `<div class="badges-scan-error">Scan failed: ${text(data?.error, 'unknown')}</div>`;
-      return;
-    }
-
-    const v = data.variety || {};
-    const t = data.time || {};
-    const hs = data.hypesquad;
-
-    const cell = (kind, value, unit) => `
-      <span class="badges-stats-cell ${kind}">
-        <b>${value}</b><small>${unit}</small>
-      </span>`;
-
-    const rows = [];
-
-    if (data.catalog_error === 'catalog_404_need_newer_build') {
-      rows.push(`<div class="badges-scan-hint" style="border-top:0; margin-top:0; padding-top:0;">
-        Badge catalog is unavailable (needs newer Discord build). Showing local history only.
-      </div>`);
-    }
-
-    rows.push(`
-      <div class="badges-stats-row header">
-        <span>Category</span>
-        <span style="text-align:center">Earned</span>
-        <span style="text-align:center">Pending</span>
-        <span style="text-align:center">Remaining</span>
-      </div>
-    `);
-
-    rows.push(`
-      <div class="badges-stats-row">
-        <span class="badges-stats-name">🎮 Variety</span>
-        ${cell('earned', v.earned ?? 0, 'games')}
-        ${cell('pending', v.pending ?? 0, 'games')}
-        ${cell('remaining', v.remaining ?? 0, v.next_threshold ? '→ ' + v.next_threshold : '—')}
-      </div>
-    `);
-
-    rows.push(`
-      <div class="badges-stats-row">
-        <span class="badges-stats-name">⏱️ Time</span>
-        ${cell('earned', t.earned ?? 0, 'hrs')}
-        ${cell('pending', t.pending ?? 0, 'hrs')}
-        ${cell('remaining', t.remaining ?? 0, t.next_threshold ? '→ ' + t.next_threshold : '—')}
-      </div>
-    `);
-
-    if (hs) {
-      rows.push(`
-        <div class="badges-stats-row">
-          <span class="badges-stats-name">🛡️ HypeSquad</span>
-          <span class="badges-stats-cell earned hypesquad-full"><b>✓ ${hs}</b><small>joined</small></span>
-        </div>
-      `);
-    } else {
-      rows.push(`
-        <div class="badges-stats-row">
-          <span class="badges-stats-name">🛡️ HypeSquad</span>
-          <span class="badges-stats-cell pending hypesquad-full"><b>Not joined</b><small>—</small></span>
-        </div>
-      `);
-    }
-
-    rows.push(`
-      <div class="badges-scan-hint">
-        <b>Earned</b> = confirmed by Discord ·
-        <b>Pending</b> = sent by this tool, not yet counted ·
-        <b>Remaining</b> = until next tier. Pending badges usually appear in 1–3 days.
-      </div>
-    `);
-
-    body.innerHTML = rows.join('');
-    localizeDOM(body);
-    applyBadgeCompletionState(data);
-  }
-
   async function scanAccountBadges() {
     if (badgeScanInProgress) return;
     badgeScanInProgress = true;
-    const btn = $('badges-scan-btn');
-    if (btn) { btn.disabled = true; btn.textContent = translated('Scanning…'); }
     try {
       const bridge = api();
-      if (!bridge?.check_account_badges) { toast('Bridge not ready.'); return; }
+      if (!bridge?.check_account_badges) { showBadgeInlineError('Bridge not ready.'); return; }
       const result = await bridge.check_account_badges();
-      renderScanResult(result);
+      if (result?.ok) applyBadgeCompletionState(result);
+      else showBadgeInlineError('Scan failed: ' + (result?.error || 'unknown'));
     } catch (e) {
-      renderScanResult({ ok: false, error: e?.message || String(e) });
+      showBadgeInlineError('Scan failed: ' + (e?.message || String(e)));
     } finally {
       badgeScanInProgress = false;
-      if (btn) { btn.disabled = false; btn.textContent = translated('Re-check'); }
-    }
-  }
-
-  async function clearBadgeHistory() {
-    const btn = $('badges-clear-btn'); if (!btn) return;
-    if (!confirm(translated('Clear local badge history? This will reset Pending to 0.'))) return;
-    btn.disabled = true; btn.textContent = translated('Clearing…');
-    try {
-      const bridge = api();
-      if (bridge?.clear_badge_history) {
-        await bridge.clear_badge_history();
-        toast('History cleared');
-        await scanAccountBadges();
-      }
-    } catch (e) {
-      toast('Error: ' + (e?.message || e));
-    } finally {
-      btn.disabled = false; btn.textContent = translated('Clear history');
     }
   }
 
@@ -792,12 +727,16 @@
     badgeLoggedIn = false;
     $('badges-login-panel').hidden = false;
     $('badges-select-panel').hidden = true;
+    const error = $('badges-login-status');
+    if (error) { error.hidden = true; error.textContent = ''; }
   }
 
   function showBadgeSelectPanel() {
     badgeLoggedIn = true;
     $('badges-login-panel').hidden = true;
     $('badges-select-panel').hidden = false;
+    const loginError = $('badges-login-status');
+    if (loginError) { loginError.hidden = true; loginError.textContent = ''; }
     updateBadgesStatus();
     setupBadgeCarousels();
     void scanAccountBadges();
@@ -825,6 +764,8 @@
 
   async function loginDiscordWeb() {
     const btn = $('badges-login-btn'); if (!btn) return;
+    const loginError = $('badges-login-status');
+    if (loginError) { loginError.hidden = true; loginError.textContent = ''; }
     btn.disabled = true; btn.textContent = translated('Opening Discord login…');
     state.badgeLoginActive = true;
     document.body.classList.add('badge-login-active');
@@ -834,18 +775,18 @@
         btn.disabled = false; btn.textContent = translated('Login to Discord Web');
         state.badgeLoginActive = false;
         document.body.classList.remove('badge-login-active');
-        toast('Bridge not ready.');
+        showBadgeLoginError('Bridge not ready.');
         return;
       }
       const result = await bridge.login_discord_web();
       if (!result?.ok) {
-        toast('Login failed: ' + (result?.error || 'unknown'));
+        showBadgeLoginError('Login failed: ' + (result?.error || 'unknown'));
         btn.disabled = false; btn.textContent = translated('Login to Discord Web');
         state.badgeLoginActive = false;
         document.body.classList.remove('badge-login-active');
       }
     } catch (e) {
-      toast('Login error: ' + (e?.message || e));
+      showBadgeLoginError('Login error: ' + (e?.message || e));
       btn.disabled = false; btn.textContent = translated('Login to Discord Web');
       state.badgeLoginActive = false;
       document.body.classList.remove('badge-login-active');
@@ -863,11 +804,11 @@
     } else {
       showBadgeLoginPanel();
       const error = result?.error || 'unknown';
-      if (error === 'empty_token') toast('Discord sign-in could not be confirmed. Close the Discord window and try again.');
-      else if (error === 'timeout') toast('Discord sign-in timed out. Finish signing in in the Discord window and try again.');
-      else if (error === 'no_result_file') toast('Discord login helper returned no result. Update the app and try again.');
-      else if (error.startsWith('worker_exit_')) toast('Discord login helper stopped unexpectedly. Update the app and try again (' + error + ').');
-      else toast('Login failed: ' + error);
+      if (error === 'empty_token') showBadgeLoginError('Discord sign-in could not be confirmed. Close the Discord window and try again.');
+      else if (error === 'timeout') showBadgeLoginError('Discord sign-in timed out. Finish signing in in the Discord window and try again.');
+      else if (error === 'no_result_file') showBadgeLoginError('Discord login helper returned no result. Update the app and try again.');
+      else if (error.startsWith('worker_exit_')) showBadgeLoginError('Discord login helper stopped unexpectedly. Update the app and try again (' + error + ')');
+      else showBadgeLoginError('Login failed: ' + error);
     }
   }
 
@@ -878,10 +819,12 @@
       btn.textContent = translated('Cancel');
       btn.classList.add('cancel');
       badgeRunning = true;
+      btn.disabled = false;
     } else {
       btn.textContent = translated('Start Selected Badges');
       btn.classList.remove('cancel');
       badgeRunning = false;
+      btn.disabled = ![badgeSelection.variety, badgeSelection.time, badgeSelection.hypesquad].some(Boolean);
     }
   }
 
@@ -992,14 +935,14 @@
 
   function startBadgeCompletion() {
     const bridge = api();
-    if (!bridge?.start_badge_completion) { toast('Bridge not ready.'); return; }
-    if (!badgeLoggedIn) { toast('Please login to Discord Web first.'); return; }
+    if (!bridge?.start_badge_completion) { showBadgeInlineError('Bridge not ready.'); return; }
+    if (!badgeLoggedIn) { showBadgeInlineError('Please login to Discord Web first.'); return; }
 
     const sections = [];
     if (badgeSelection.variety) sections.push({ type: 'variety', value: parseInt(badgeSelection.variety.value, 10) });
     if (badgeSelection.time) sections.push({ type: 'time', value: parseInt(badgeSelection.time.value, 10) });
     if (badgeSelection.hypesquad) sections.push({ type: 'hypesquad', value: badgeSelection.hypesquad.value });
-    if (!sections.length) { toast('Please select at least one badge'); return; }
+    if (!sections.length) { showBadgeInlineError('Please select at least one badge'); return; }
 
     clearBadgeCountdown();
     $('badges-progress-area').hidden = false;
@@ -1029,9 +972,9 @@
         const err = response?.error || 'unknown';
         if (err === 'not_authenticated') {
           showBadgeLoginPanel();
-          toast('Session expired. Please login again.');
+          showBadgeLoginError('Session expired. Please login again.');
         } else {
-          toast('Error: ' + err);
+          showBadgeInlineError('Error: ' + err);
         }
       }
     }).catch(err => {
@@ -1039,7 +982,7 @@
       clearBadgeCountdown();
       $('badges-progress-area').hidden = true;
       setBadgeButton('idle');
-      toast('Error: ' + (err?.message || err));
+      showBadgeInlineError('Error: ' + (err?.message || err));
     });
   }
 
@@ -1068,11 +1011,10 @@
   };
 
   window.showBadgeError = function(message) {
-    toast('Badge Error: ' + message);
     setBadgeButton('idle');
     clearBadgeCountdown();
     $('badges-progress-area').hidden = true;
-    $('badges-status').textContent = translated('Error: ' + message);
+    showBadgeInlineError('Error: ' + message);
   };
 
   window.badgeCompletionDone = function() {
@@ -1113,8 +1055,6 @@
   $('close-badges').onclick = () => { $('badges-modal').hidden = true; };
   $('badges-modal').addEventListener('click', e => { if (e.target.id === 'badges-modal') $('badges-modal').hidden = true; });
   $('badges-login-btn').addEventListener('click', loginDiscordWeb);
-  $('badges-scan-btn').addEventListener('click', scanAccountBadges);
-  $('badges-clear-btn').addEventListener('click', clearBadgeHistory);
   $('badges-action-btn').addEventListener('click', onBadgeActionClick);
   $('logout-button').onclick = () => { $('logout-modal').hidden = false; };
   $('confirm-logout').onclick = () => { $('logout-modal').hidden = true; api()?.logout?.(); showScreen('login'); };
@@ -1142,7 +1082,7 @@
 
   // ========== [Global drag: drag from empty areas] ==========
   let dragState = null;
-  const NON_DRAG = 'button, input, select, textarea, a, label, [contenteditable="true"], .badge-tile, .game-card, .queue-item, .window-controls, .account-menu, .theme-choice, .modal-backdrop, progress, video, audio, iframe, [data-no-drag], .badge-nav-arrow, .badges-scan-btn';
+  const NON_DRAG = 'button, input, select, textarea, a, label, [contenteditable="true"], .badge-tile, .game-card, .queue-item, .window-controls, .account-menu, .theme-choice, .modal-backdrop, progress, video, audio, iframe, [data-no-drag], .badge-nav-arrow';
   document.addEventListener('mousedown', e => {
     if (e.button !== 0) return;
     if (e.target.closest(NON_DRAG)) return;

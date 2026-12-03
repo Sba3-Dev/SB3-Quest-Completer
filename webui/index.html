@@ -72,21 +72,11 @@
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19.73 5.2a18.2 18.2 0 0 0-4.48-1.38.07.07 0 0 0-.08.04c-.2.35-.42.81-.57 1.17a16.7 16.7 0 0 0-5.01 0c-.16-.37-.38-.82-.58-1.17a.08.08 0 0 0-.08-.04A18.1 18.1 0 0 0 4.45 5.2a.07.07 0 0 0-.03.03C1.57 9.5.8 13.67 1.18 17.8c0 .02.02.04.04.05a18.3 18.3 0 0 0 5.48 2.76.08.08 0 0 0 .09-.03c.42-.58.8-1.2 1.12-1.85a.08.08 0 0 0-.04-.1 12.1 12.1 0 0 1-1.71-.82.08.08 0 0 1-.01-.13c.12-.09.24-.19.35-.28a.08.08 0 0 1 .08-.01c3.58 1.64 7.45 1.64 10.99 0a.08.08 0 0 1 .08.01c.11.09.23.19.35.28a.08.08 0 0 1-.01.13c-.55.32-1.12.6-1.71.82a.08.08 0 0 0-.04.1c.33.65.7 1.27 1.12 1.85a.08.08 0 0 0 .09.03 18.2 18.2 0 0 0 5.49-2.76.08.08 0 0 0 .04-.05c.45-4.77-.76-8.91-3.24-12.57a.06.06 0 0 0-.03-.03ZM8.4 14.5c-1.08 0-1.97-.99-1.97-2.21s.87-2.21 1.97-2.21 1.99 1 1.97 2.21c0 1.22-.87 2.21-1.97 2.21Zm7.28 0c-1.08 0-1.97-.99-1.97-2.21s.87-2.21 1.97-2.21 1.99 1 1.97 2.21c0 1.22-.87 2.21-1.97 2.21Z"/></svg>
         </div>
         <p id="badges-login-hint" class="badges-login-hint">Sign in with Discord to use this feature.</p>
+        <p id="badges-login-status" class="badges-login-status" role="alert" hidden></p>
         <button id="badges-login-btn" class="primary-button" type="button" aria-describedby="badges-login-hint">Continue with Discord</button>
       </div>
 
       <div id="badges-select-panel" hidden>
-        <div id="badges-scan-result" class="badges-scan-result" hidden>
-          <div class="badges-scan-header">
-            <strong class="badges-scan-title">Account stats</strong>
-            <div class="badges-scan-actions">
-              <button id="badges-scan-btn" class="badges-scan-btn" type="button">Re-check</button>
-              <button id="badges-clear-btn" class="badges-scan-btn" type="button">Clear history</button>
-            </div>
-          </div>
-          <div id="badges-scan-body" class="badges-scan-body"></div>
-        </div>
-
         <!-- Section 1: Game Variety -->
         <div class="badge-group" data-section="variety">
           <div class="badge-group-header">
@@ -191,10 +181,15 @@
           </div>
         </div>
 
+        <div id="badge-selection-receipt" class="badge-selection-receipt" hidden>
+          <strong class="badge-receipt-heading">Selection summary</strong>
+          <div id="badge-selection-items" class="badge-receipt-items"></div>
+        </div>
+
         <p id="badges-status" class="badges-status" role="status" aria-live="polite">Select at least one badge to start.</p>
 
         <div class="badges-actions">
-          <button id="badges-action-btn" class="primary-button" type="button">Start Selected Badges</button>
+          <button id="badges-action-btn" class="primary-button" type="button" disabled>Start Selected Badges</button>
         </div>
       </div>
     </section>
