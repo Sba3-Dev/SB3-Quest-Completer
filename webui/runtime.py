@@ -16,6 +16,7 @@ from typing import Any
 
 BADGE_VARIETY_GAMES_PER_SECOND = 10.0
 BADGE_TIME_HOURS_PER_SECOND = 28.0
+BADGE_TIME_HOURS_PER_BATCH = 28
 BADGE_VARIETY_BATCH_SIZE = 10
 
 try:
@@ -38,6 +39,32 @@ def _version_tuple(value: Any) -> tuple[int, ...]:
     return tuple(parts or [0])
 
 
+def _normalize_badge_sections(raw_sections: Any) -> list[dict[str, Any]]:
+    valid_sections: list[dict[str, Any]] = []
+    if not isinstance(raw_sections, list):
+        return valid_sections
+    for section in raw_sections:
+        if not isinstance(section, dict):
+            continue
+        stype = section.get("type")
+        value = section.get("value")
+        if stype in ("variety", "time"):
+            if isinstance(value, bool):
+                continue
+            if isinstance(value, int):
+                amount = value
+            elif isinstance(value, str) and value.strip().isascii() and value.strip().isdigit():
+                amount = int(value.strip())
+            else:
+                continue
+            minimum, maximum = (1, 100) if stype == "variety" else (1, 5000)
+            if minimum <= amount <= maximum:
+                valid_sections.append({"type": stype, "value": amount})
+        elif stype == "hypesquad" and value in ("Bravery", "Brilliance", "Balance"):
+            valid_sections.append({"type": stype, "value": value})
+    return valid_sections
+
+
 def _badge_workload_plan(sections: list[dict[str, Any]], games_count: int) -> list[dict[str, Any]]:
     planned = []
     for section in sections:
@@ -52,7 +79,7 @@ def _badge_workload_plan(sections: list[dict[str, Any]], games_count: int) -> li
             seconds = target / BADGE_VARIETY_GAMES_PER_SECOND
         else:
             target, unit = max(0, int(value)), "hrs"
-            batches = max(1, (target + 499) // 500)
+            batches = max(1, (target + BADGE_TIME_HOURS_PER_BATCH - 1) // BADGE_TIME_HOURS_PER_BATCH)
             seconds = target / BADGE_TIME_HOURS_PER_SECOND
         planned.append((seconds, {
             "type": stype,
@@ -936,29 +963,7 @@ class WebRuntime:
             return {"ok": False, "error": "not_authenticated"}
 
         raw_sections = options.get("sections") or []
-        valid_sections: list[dict[str, Any]] = []
-        for s in raw_sections:
-            if not isinstance(s, dict):
-                continue
-            stype = s.get("type")
-            svalue = s.get("value")
-            if stype == "variety":
-                try:
-                    count = int(svalue)
-                except (TypeError, ValueError):
-                    continue
-                if 1 <= count <= 100:
-                    valid_sections.append({"type": "variety", "value": count})
-            elif stype == "time":
-                try:
-                    hours = int(svalue)
-                except (TypeError, ValueError):
-                    continue
-                if 1 <= hours <= 5000:
-                    valid_sections.append({"type": "time", "value": hours})
-            elif stype == "hypesquad":
-                if svalue in ("Bravery", "Brilliance", "Balance"):
-                    valid_sections.append({"type": "hypesquad", "value": svalue})
+        valid_sections = _normalize_badge_sections(raw_sections)
 
         if not valid_sections:
             return {"ok": False, "error": "no_valid_sections"}
@@ -1041,9 +1046,7 @@ class WebRuntime:
 
                 elif stype == "time":
                     total_hours = float(svalue)
-                    post_count = max(1, (svalue + 499) // 500)
                     available_games = games[: min(len(games), 10)]
-                    time_games = [available_games[i % len(available_games)] for i in range(post_count)]
                     section_started = time.monotonic()
 
                     def report_time_progress(sent: float) -> None:
@@ -1056,12 +1059,13 @@ class WebRuntime:
                     report_time_progress(0.0)
                     if not self.badge_stop_event.is_set():
                         client.claim_playtime_batched(
-                            time_games,
+                            available_games,
                             total_hours=total_hours,
                             target_duration_seconds=total_hours / BADGE_TIME_HOURS_PER_SECOND,
+                            hours_per_batch=BADGE_TIME_HOURS_PER_BATCH,
                             min_interval_seconds=0.0,
-                            progress_callback=lambda current, total: report_time_progress(
-                                total_hours * current / max(total, 1)
+                            progress_callback=lambda current, _total: report_time_progress(
+                                min(total_hours, current * BADGE_TIME_HOURS_PER_BATCH)
                             ),
                             stop_check=self.badge_stop_event.is_set,
                         )

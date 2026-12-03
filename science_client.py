@@ -4,6 +4,7 @@ import json
 import random
 import time
 import uuid
+import math
 from typing import Any, Callable
 
 try:
@@ -153,11 +154,12 @@ class ScienceClient:
         *,
         total_hours: float,
         target_duration_seconds: float,
+        hours_per_batch: float = 28.0,
         min_interval_seconds: float = 0.0,
         progress_callback: Callable[[int, int], None] | None = None,
         stop_check: Callable[[], bool] | None = None,
     ) -> int:
-        if not games or total_hours <= 0:
+        if not games or total_hours <= 0 or hours_per_batch <= 0:
             return 0
         valid_games = [
             (game, str(game.get("id") or game.get("application_id") or ""))
@@ -166,11 +168,11 @@ class ScienceClient:
         valid_games = [(game, app_id) for game, app_id in valid_games if app_id]
         if not valid_games:
             return 0
-        interval = max(min_interval_seconds, target_duration_seconds / max(1, len(valid_games) - 1))
-        hours_per_game = total_hours / len(valid_games)
-        duration_ms = int(hours_per_game * 3600 * 1000)
+        batch_count = max(1, math.ceil(total_hours / hours_per_batch))
+        interval = max(min_interval_seconds, target_duration_seconds / max(1, batch_count - 1))
         started = time.monotonic()
-        for index, (game, app_id) in enumerate(valid_games):
+        sent_hours = 0.0
+        for index in range(batch_count):
             if index:
                 deadline = started + interval * index
                 while deadline > time.monotonic():
@@ -179,15 +181,19 @@ class ScienceClient:
                     time.sleep(min(0.1, deadline - time.monotonic()))
             if stop_check and stop_check():
                 return index
+            _game, app_id = valid_games[index % len(valid_games)]
+            batch_hours = min(hours_per_batch, total_hours - sent_hours)
+            duration_ms = int(batch_hours * 3600 * 1000)
             events = self.build_launch_and_heartbeat(
                 app_id,
                 duration_ms=duration_ms,
                 executable_fingerprint=str(uuid.uuid4()),
             )
             self.post_events(events)
+            sent_hours += batch_hours
             if progress_callback:
-                progress_callback(index + 1, len(valid_games))
-        return len(valid_games)
+                progress_callback(index + 1, batch_count)
+        return batch_count
 
     def claim_variety_batched(
         self,

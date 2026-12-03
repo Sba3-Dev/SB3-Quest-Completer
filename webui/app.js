@@ -33,7 +33,7 @@
       'Before selecting badges, you need to sign in to Discord Web. A separate window will open for login.':'سجّل الدخول إلى Discord Web قبل اختيار الشارات. ستُفتح نافذة منفصلة لتسجيل الدخول.',
       'Login to Discord Web':'تسجيل الدخول إلى Discord Web', 'After login completes, the badge selection will appear here.':'بعد اكتمال تسجيل الدخول، ستظهر خيارات الشارات هنا.',
       'Account stats':'إحصاءات الحساب', 'Re-check':'إعادة الفحص', 'Clear history':'مسح السجل', 'Game Variety':'تنوع الألعاب',
-      'games':'ألعاب', 'Custom':'مخصص', 'Previous':'السابق', 'Next':'التالي', 'Game Time':'وقت اللعب', 'hrs':'ساعات', 'None':'لا يوجد',
+      'games':'ألعاب', 'Custom':'مخصص', 'Games (1–100)':'الألعاب (1–100)', 'Hours (1–5000)':'الساعات (1–5000)', 'Completed':'مكتملة', 'Value already completed':'هذه القيمة مكتملة بالفعل.', 'Enter a valid whole number within the allowed maximum.':'أدخل عددًا صحيحًا ضمن الحد الأقصى المسموح.', 'Previous':'السابق', 'Next':'التالي', 'Game Time':'وقت اللعب', 'hrs':'ساعات', 'None':'لا يوجد',
       'Adventurer':'مغامر', 'Voyager':'رحّالة', 'Maverick':'مستكشف', 'Polymath':'متعدد المواهب', 'Universalist':'شامل', 'Master':'خبير',
       'Expert':'محترف', 'Veteran':'مخضرم', 'Elite':'نخبة', 'Legend':'أسطورة', 'Mythic':'خرافي', 'Initiate':'مبتدئ', 'Novice':'ناشئ',
       'Regular':'منتظم', 'Adept':'ماهر', 'Proficient':'متقن', 'Devoted':'مخلص', 'Seasoned':'متمرس', 'Ironclad':'صلب',
@@ -468,6 +468,7 @@
   let badgeLoggedIn = false;
   let badgeRunning = false;
   let badgeScanData = null;
+  let badgeScanInProgress = false;
   let badgePlan = [];
   let badgePlanSeconds = 0;
   let badgeOverallDeadline = 0;
@@ -485,6 +486,98 @@
     if (section === 'variety') meta.textContent = translated(sel.value + ' games');
     else if (section === 'time') meta.textContent = translated(parseInt(sel.value, 10).toLocaleString() + ' hrs');
     else meta.textContent = sel.name;
+  }
+
+  function earnedBadgeValue(section) {
+    if (!badgeScanData?.ok) return 0;
+    return Math.max(0, Number(badgeScanData[section]?.earned) || 0);
+  }
+
+  function applyBadgeCompletionState(data) {
+    if (!data?.ok) return;
+    badgeScanData = data;
+    ['variety', 'time'].forEach(section => {
+      const group = document.querySelector(`.badge-group[data-section="${section}"]`);
+      if (!group) return;
+      const earned = earnedBadgeValue(section);
+      group.querySelectorAll('.badge-tile').forEach(tile => {
+        const completed = Number(tile.dataset.value) <= earned;
+        tile.disabled = completed;
+        tile.classList.toggle('completed', completed);
+        let label = tile.querySelector('.badge-completed-label');
+        if (completed && !label) {
+          label = document.createElement('span');
+          label.className = 'badge-completed-label';
+          label.textContent = translated('Completed');
+          tile.append(label);
+        } else if (!completed && label) label.remove();
+        if (completed) {
+          tile.classList.remove('selected');
+          tile.title = translated('Completed');
+          if (badgeSelection[section]?.value === tile.dataset.value) badgeSelection[section] = null;
+        } else {
+          tile.removeAttribute('title');
+        }
+      });
+      if (badgeSelection[section] && Number(badgeSelection[section].value) <= earned) {
+        badgeSelection[section] = null;
+        group.querySelectorAll('.badge-tile.selected').forEach(tile => tile.classList.remove('selected'));
+      }
+      const input = $(`${section}-custom-input`);
+      const add = group.querySelector('[data-custom-add]');
+      if (add && input) add.disabled = earned >= Number(input.max);
+    });
+
+    const house = String(data.hypesquad || '');
+    const group = document.querySelector('.badge-group[data-section="hypesquad"]');
+    if (group) group.querySelectorAll('.badge-tile').forEach(tile => {
+      const completed = Boolean(house) && tile.dataset.value === house;
+      tile.disabled = completed;
+      tile.classList.toggle('completed', completed);
+      let label = tile.querySelector('.badge-completed-label');
+      if (completed && !label) {
+        label = document.createElement('span');
+        label.className = 'badge-completed-label';
+        label.textContent = translated('Completed');
+        tile.append(label);
+      } else if (!completed && label) label.remove();
+      if (completed) {
+        tile.classList.remove('selected');
+        tile.title = translated('Completed');
+        if (badgeSelection.hypesquad?.value === tile.dataset.value) badgeSelection.hypesquad = null;
+      } else tile.removeAttribute('title');
+    });
+
+    ['variety', 'time', 'hypesquad'].forEach(updateBadgeMeta);
+    updateBadgesStatus();
+  }
+
+  function addCustomBadge(section) {
+    const group = document.querySelector(`.badge-group[data-section="${section}"]`);
+    const input = $(`${section}-custom-input`);
+    if (!group || !input || badgeRunning) return;
+    const value = Number(input.value);
+    const minimum = Number(input.min);
+    const maximum = Number(input.max);
+    if (!Number.isInteger(value) || value < minimum || value > maximum) {
+      toast('Enter a valid whole number within the allowed maximum.');
+      input.focus();
+      return;
+    }
+    if (badgeScanData?.ok && value <= earnedBadgeValue(section)) {
+      toast('Value already completed');
+      input.focus();
+      return;
+    }
+    group.querySelectorAll('.badge-tile.selected').forEach(tile => tile.classList.remove('selected'));
+    badgeSelection[section] = { value: String(value), name: String(value) };
+    input.value = '';
+    const panel = $(`${section}-custom-panel`);
+    const trigger = group.querySelector('[data-custom-section]');
+    if (panel) panel.hidden = true;
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    updateBadgeMeta(section);
+    updateBadgesStatus();
   }
 
   function bindBadgeTiles() {
@@ -508,6 +601,26 @@
         });
       });
     });
+    document.querySelectorAll('[data-custom-section]').forEach(button => {
+      button.addEventListener('click', () => {
+        const section = button.dataset.customSection;
+        const group = button.closest('.badge-group');
+        const panel = $(`${section}-custom-panel`);
+        if (!group || !panel || badgeRunning) return;
+        panel.hidden = !panel.hidden;
+        button.setAttribute('aria-expanded', String(!panel.hidden));
+        if (!panel.hidden) $(`${section}-custom-input`)?.focus();
+      });
+    });
+    document.querySelectorAll('[data-custom-add]').forEach(button => {
+      button.addEventListener('click', () => addCustomBadge(button.dataset.customAdd));
+    });
+    document.querySelectorAll('.badge-custom-input').forEach(input => input.addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        addCustomBadge(input.id.startsWith('variety-') ? 'variety' : 'time');
+      }
+    }));
   }
 
   function setupBadgeCarousels() {
@@ -561,8 +674,6 @@
     const wrap = $('badges-scan-result'), body = $('badges-scan-body');
     if (!wrap || !body) return;
     wrap.hidden = false;
-    badgeScanData = data;
-
     if (!data || !data.ok) {
       body.innerHTML = `<div class="badges-scan-error">Scan failed: ${text(data?.error, 'unknown')}</div>`;
       return;
@@ -638,9 +749,12 @@
 
     body.innerHTML = rows.join('');
     localizeDOM(body);
+    applyBadgeCompletionState(data);
   }
 
   async function scanAccountBadges() {
+    if (badgeScanInProgress) return;
+    badgeScanInProgress = true;
     const btn = $('badges-scan-btn');
     if (btn) { btn.disabled = true; btn.textContent = translated('Scanning…'); }
     try {
@@ -651,6 +765,7 @@
     } catch (e) {
       renderScanResult({ ok: false, error: e?.message || String(e) });
     } finally {
+      badgeScanInProgress = false;
       if (btn) { btn.disabled = false; btn.textContent = translated('Re-check'); }
     }
   }
@@ -685,6 +800,7 @@
     $('badges-select-panel').hidden = false;
     updateBadgesStatus();
     setupBadgeCarousels();
+    void scanAccountBadges();
   }
 
   function showBadges() {
@@ -868,7 +984,7 @@
       if (row) row.classList.toggle('active', entry.type === section);
     });
     if (stage) stage.textContent = `${translated('Section')} ${index + 1} ${translated('of')} ${badgePlan.length}: ${translated(names[section] || section)}`;
-    const unitPerBatch = section === 'variety' ? 10 : section === 'time' ? 500 : 1;
+    const unitPerBatch = section === 'variety' ? 10 : section === 'time' ? 28 : 1;
     const currentBatch = Number(current) > 0 ? Math.ceil(Number(current) / unitPerBatch) : 1;
     if (batch) batch.textContent = `${translated('Batch')} ${Math.min(batchTotal, currentBatch)} ${translated('of')} ${batchTotal}`;
     refreshBadgeCountdown();
@@ -997,6 +1113,8 @@
   $('close-badges').onclick = () => { $('badges-modal').hidden = true; };
   $('badges-modal').addEventListener('click', e => { if (e.target.id === 'badges-modal') $('badges-modal').hidden = true; });
   $('badges-login-btn').addEventListener('click', loginDiscordWeb);
+  $('badges-scan-btn').addEventListener('click', scanAccountBadges);
+  $('badges-clear-btn').addEventListener('click', clearBadgeHistory);
   $('badges-action-btn').addEventListener('click', onBadgeActionClick);
   $('logout-button').onclick = () => { $('logout-modal').hidden = false; };
   $('confirm-logout').onclick = () => { $('logout-modal').hidden = true; api()?.logout?.(); showScreen('login'); };

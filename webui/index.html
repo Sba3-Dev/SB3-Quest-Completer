@@ -76,13 +76,28 @@
       </div>
 
       <div id="badges-select-panel" hidden>
+        <div id="badges-scan-result" class="badges-scan-result" hidden>
+          <div class="badges-scan-header">
+            <strong class="badges-scan-title">Account stats</strong>
+            <div class="badges-scan-actions">
+              <button id="badges-scan-btn" class="badges-scan-btn" type="button">Re-check</button>
+              <button id="badges-clear-btn" class="badges-scan-btn" type="button">Clear history</button>
+            </div>
+          </div>
+          <div id="badges-scan-body" class="badges-scan-body"></div>
+        </div>
+
         <!-- Section 1: Game Variety -->
         <div class="badge-group" data-section="variety">
           <div class="badge-group-header">
             <span class="badge-group-number">1</span>
             <span class="badge-group-name">Game Variety</span>
             <span class="badge-group-meta" id="variety-meta">0 games</span>
-            <span class="badge-custom-tag">Custom</span>
+            <button type="button" class="badge-custom-tag" data-custom-section="variety" aria-expanded="false" aria-controls="variety-custom-panel">Custom</button>
+          </div>
+          <div class="badge-custom-panel" id="variety-custom-panel" hidden>
+            <input id="variety-custom-input" class="badge-custom-input" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="Games (1–100)" aria-label="Games (1–100)">
+            <button type="button" class="badge-custom-add" data-custom-add="variety">Add</button>
           </div>
           <div class="badge-row-wrapper">
             <button type="button" class="badge-nav-arrow badge-nav-left" aria-label="Previous">‹</button>
@@ -109,7 +124,11 @@
             <span class="badge-group-number">2</span>
             <span class="badge-group-name">Game Time</span>
             <span class="badge-group-meta" id="time-meta">0 hrs</span>
-            <span class="badge-custom-tag">Custom</span>
+            <button type="button" class="badge-custom-tag" data-custom-section="time" aria-expanded="false" aria-controls="time-custom-panel">Custom</button>
+          </div>
+          <div class="badge-custom-panel" id="time-custom-panel" hidden>
+            <input id="time-custom-input" class="badge-custom-input" type="number" min="1" max="5000" step="1" inputmode="numeric" placeholder="Hours (1–5000)" aria-label="Hours (1–5000)">
+            <button type="button" class="badge-custom-add" data-custom-add="time">Add</button>
           </div>
           <div class="badge-row-wrapper">
             <button type="button" class="badge-nav-arrow badge-nav-left" aria-label="Previous">‹</button>
