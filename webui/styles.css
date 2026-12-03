@@ -611,7 +611,7 @@ html[data-lang="ar"] .queue-list{padding-right:0;padding-left:2px}
 *::-webkit-scrollbar-thumb:hover { background: var(--accent-2); }
 
 /* User count appears only beside Settings, without a surrounding badge */
-.settings-title-row { display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding-inline-end: 12px; }
+.settings-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-inline-end: 12px; }
 .settings-title-row h2 { margin: 0 0 5px; }
 .settings-user-count { display: inline-flex; align-items: baseline; gap: 5px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--muted); white-space: nowrap; font-size: 11px; }
 .settings-user-count b { color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -619,3 +619,7 @@ html[data-lang="ar"] .queue-list{padding-right:0;padding-left:2px}
 .badge-time-increment:hover { border-color: var(--accent-2); background: var(--card-hover); }
 html[data-lang="ar"] .badge-nav-left { left: auto; right: 2px; }
 html[data-lang="ar"] .badge-nav-right { right: auto; left: 2px; }
+
+.badge-receipt-time { display: flex; justify-content: space-between; gap: 12px; padding-inline-start: 12px; color: var(--muted); font-size: 10px; }
+.badge-receipt-time strong { color: var(--dim); font-variant-numeric: tabular-nums; }
+.badge-receipt-total { margin-top: 5px; padding-top: 7px; border-top: 1px solid var(--line); font-weight: 700; }

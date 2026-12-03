@@ -33,7 +33,7 @@
       'Before selecting badges, you need to sign in to Discord Web. A separate window will open for login.':'سجّل الدخول إلى Discord Web قبل اختيار الشارات. ستُفتح نافذة منفصلة لتسجيل الدخول.',
       'Login to Discord Web':'تسجيل الدخول إلى Discord Web', 'After login completes, the badge selection will appear here.':'بعد اكتمال تسجيل الدخول، ستظهر خيارات الشارات هنا.',
       'Selection summary':'ملخص الاختيار', 'Game Variety':'تنوع الألعاب',
-      'games':'ألعاب', 'Custom':'مخصص', 'Games (1–100)':'الألعاب (1–100)', 'Hours (1–5000)':'الساعات (1–5000)', 'Completed':'مكتملة', 'Value already completed':'هذه القيمة مكتملة بالفعل.', 'Enter a valid whole number within the allowed maximum.':'أدخل عددًا صحيحًا ضمن الحد الأقصى المسموح.', 'Previous':'السابق', 'Next':'التالي', 'Game Time':'وقت اللعب', 'hrs':'ساعات', 'None':'لا يوجد',
+      'games':'ألعاب', 'Custom':'مخصص', 'Games (1–100)':'الألعاب (1–100)', 'Hours (1–5000)':'الساعات (1–5000)', 'Completed':'مكتملة', 'Value already completed':'هذه القيمة مكتملة بالفعل.', 'Badge scan is still running. Try again.':'لا يزال فحص الشارات جاريًا. حاول مرة أخرى.', 'Estimated duration:':'المدة التقديرية:', 'Enter a valid whole number within the allowed maximum.':'أدخل عددًا صحيحًا ضمن الحد الأقصى المسموح.', 'Previous':'السابق', 'Next':'التالي', 'Game Time':'وقت اللعب', 'hrs':'ساعات', 'None':'لا يوجد',
       'Adventurer':'مغامر', 'Voyager':'رحّالة', 'Maverick':'مستكشف', 'Polymath':'متعدد المواهب', 'Universalist':'شامل', 'Master':'خبير',
       'Expert':'محترف', 'Veteran':'مخضرم', 'Elite':'نخبة', 'Legend':'أسطورة', 'Mythic':'خرافي', 'Initiate':'مبتدئ', 'Novice':'ناشئ',
       'Regular':'منتظم', 'Adept':'ماهر', 'Proficient':'متقن', 'Devoted':'مخلص', 'Seasoned':'متمرس', 'Ironclad':'صلب',
@@ -488,27 +488,42 @@
     const list = $('badge-selection-items');
     if (!receipt || !list) return;
     const rows = [];
-    if (badgeSelection.variety) rows.push(['Game Variety', translated(`${badgeSelection.variety.value} games`)]);
-    if (badgeSelection.time) rows.push(['Game Time', translated(`${Number(badgeSelection.time.value).toLocaleString('en')} hrs`)]);
-    if (badgeSelection.hypesquad) rows.push(['HypeSquad', translated(badgeSelection.hypesquad.value)]);
+    if (badgeSelection.variety) rows.push({ label: 'Game Variety', value: translated(`${badgeSelection.variety.value} games`), seconds: Number(badgeSelection.variety.value) / 10 });
+    if (badgeSelection.time) rows.push({ label: 'Game Time', value: translated(`${Number(badgeSelection.time.value).toLocaleString('en')} hrs`), seconds: Number(badgeSelection.time.value) / 28 });
+    if (badgeSelection.hypesquad) rows.push({ label: 'HypeSquad', value: translated(badgeSelection.hypesquad.value), seconds: 2 });
     list.replaceChildren();
-    rows.forEach(([label, value]) => {
+    rows.forEach(item => {
       const row = document.createElement('div');
       row.className = 'badge-receipt-row';
       const name = document.createElement('span');
       name.className = 'badge-receipt-label';
-      name.textContent = translated(label);
+      name.textContent = translated(item.label);
       const amount = document.createElement('strong');
       amount.className = 'badge-receipt-value';
-      amount.textContent = value;
+      amount.textContent = item.value;
       row.append(name, amount);
       list.append(row);
+
+      const estimate = document.createElement('div');
+      estimate.className = 'badge-receipt-time';
+      const estimateLabel = document.createElement('span');
+      estimateLabel.textContent = translated('Estimated duration:');
+      const estimateValue = document.createElement('strong');
+      estimateValue.textContent = formatBadgeDuration(item.seconds);
+      estimate.append(estimateLabel, estimateValue);
+      list.append(estimate);
     });
     if (rows.length) {
-      const seconds = (badgeSelection.variety ? Number(badgeSelection.variety.value) / 10 : 0)
-        + (badgeSelection.time ? Number(badgeSelection.time.value) / 28 : 0)
-        + (badgeSelection.hypesquad ? 2 : 0);
-      rows.push(['Estimated remaining time:', formatBadgeDuration(seconds)]);
+      const total = document.createElement('div');
+      total.className = 'badge-receipt-row badge-receipt-total';
+      const label = document.createElement('span');
+      label.className = 'badge-receipt-label';
+      label.textContent = translated('Estimated remaining time:');
+      const value = document.createElement('strong');
+      value.className = 'badge-receipt-value';
+      value.textContent = formatBadgeDuration(rows.reduce((sum, row) => sum + row.seconds, 0));
+      total.append(label, value);
+      list.append(total);
     }
     receipt.hidden = rows.length === 0;
   }
@@ -564,6 +579,7 @@
       }
       const input = $(`${section}-custom-input`);
       const add = group.querySelector('[data-custom-add]');
+      if (input) input.disabled = false;
       if (add && input) add.disabled = earned >= Number(input.max);
     });
 
@@ -603,7 +619,12 @@
       input.focus();
       return;
     }
-    if (badgeScanData?.ok && value <= earnedBadgeValue(section)) {
+    if (!badgeScanData?.ok) {
+      showBadgeInlineError('Badge scan is still running. Try again.');
+      input.focus();
+      return;
+    }
+    if (value <= earnedBadgeValue(section)) {
       showBadgeInlineError('Value already completed');
       input.focus();
       return;
@@ -725,6 +746,8 @@
   async function scanAccountBadges() {
     if (badgeScanInProgress) return;
     badgeScanInProgress = true;
+    badgeScanData = null;
+    document.querySelectorAll('.badge-tile, .badge-custom-input, .badge-custom-add').forEach(control => { control.disabled = true; });
     try {
       const bridge = api();
       if (!bridge?.check_account_badges) { showBadgeInlineError('Bridge not ready.'); return; }
