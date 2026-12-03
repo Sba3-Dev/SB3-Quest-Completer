@@ -10,6 +10,7 @@
     en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:'Join the server, then return here to verify your membership.', settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.', badges_login_hint:'Sign in with Discord to use this feature.' },
     ar: {
       login_desc:'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.', membership_desc:'انضم إلى الخادم، ثم عُد إلى هنا للتحقق من عضويتك.',
+      'Sign in with your Discord account to continue.':'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.',
       settings_note:'خصّص لون الأداة وتحقق من وجود تحديثات.', updates:'التحديثات', check_updates:'التحقق من التحديثات', app_color:'لون الأداة', language:'اللغة',
       support_desc:'انضم إلى خادم Discord الرسمي للحصول على المساعدة والتحديثات والدعم.',
       'Join the server, then return here to verify your membership.':'انضم إلى الخادم، ثم عُد إلى هنا للتحقق من عضويتك.',
@@ -78,7 +79,14 @@
       'Join the server first, then try again.':'انضم إلى الخادم أولًا ثم حاول مجددًا.',
       'Membership confirmed.':'تم تأكيد العضوية.', 'Could not check membership. Please try again.':'تعذر التحقق من العضوية. حاول مجددًا.',
       'Discord login could not be completed':'تعذر إكمال تسجيل الدخول إلى Discord', 'You are not a member of the required server yet':'لست عضوًا في الخادم المطلوب بعد.',
-      'Check membership again':'التحقق من العضوية مجددًا', 'Badge Error:':'خطأ في نظام الشارات:', '0s':'0 ث'
+      'Check membership again':'التحقق من العضوية مجددًا', 'Badge Error:':'خطأ في نظام الشارات:', '0s':'0 ث',
+      'Requests is not installed':'لم يتم تثبيت Requests', 'Discord library ready':'تم تحميل مكتبة Discord',
+      'Library unavailable:':'تعذر تحميل المكتبة:', 'Membership check failed:':'فشل التحقق من العضوية:',
+      'Update information is not ready yet':'معلومات التحديث غير جاهزة بعد', 'Unknown size':'حجم غير معروف',
+      'Time remaining:':'الوقت المتبقي:', 'Update size:':'حجم التحديث:',
+      'Downloading update…':'جارٍ تنزيل التحديث…', 'Installing update…':'جارٍ تثبيت التحديث…',
+      'Update failed:':'فشل التحديث:', 'Update cancelled':'تم إلغاء التحديث', 'Cancelling update…':'جارٍ إلغاء التحديث…',
+      'No verified PC launcher found':'لم يتم العثور على مشغّل ألعاب موثوق على الحاسوب', 'Launch failed:':'فشل التشغيل:'
     }
   };
   let activeLocale = storage.get('sb3-lang', 'en');
@@ -89,6 +97,10 @@
     const leading = (raw.match(/^\s*/) || [''])[0], trailing = (raw.match(/\s*$/) || [''])[0];
     const core = raw.slice(leading.length, raw.length - trailing.length || undefined);
     let english = AR_TO_EN[core] || core;
+    if (activeLocale !== 'ar' && english === core) {
+      const downloading = core.match(/^جارٍ تنزيل التحديث…(?:\s+(\d+)%)?$/);
+      if (downloading) english = `Downloading update…${downloading[1] ? ` ${downloading[1]}%` : ''}`;
+    }
     if (english === core) {
       for (const [source, arabic] of Object.entries(TRANSLATIONS.ar).filter(([key]) => key.endsWith(':')).sort((a,b) => b[1].length - a[1].length)) {
         if (core.startsWith(arabic)) { english = source + core.slice(arabic.length); break; }
@@ -114,8 +126,15 @@
     }
     let localized = activeLocale === 'ar' ? (TRANSLATIONS.ar[english] || english) : english;
     if (activeLocale === 'ar') {
+      for (const [source, arabic] of Object.entries(TRANSLATIONS.ar).filter(([key]) => key.endsWith(':')).sort((a,b) => b[0].length - a[0].length)) {
+        if (english.startsWith(source)) { localized = arabic + english.slice(source.length); break; }
+      }
+    }
+    if (activeLocale === 'ar') {
       let match = english.match(/^(\d[\d,]*) games$/);
       if (match) localized = `${match[1]} ألعاب`;
+      match = english.match(/^Downloading update…(?:\s+(\d+)%)?$/);
+      if (match) localized = `جارٍ تنزيل التحديث…${match[1] ? ` ${match[1]}%` : ''}`;
       match = english.match(/^(\d[\d,]*) hrs$/);
       if (match) localized = `${match[1]} ساعات`;
       match = english.match(/^(\d[\d,]*) selected$/);
@@ -139,23 +158,51 @@
     }
     return leading + localized + trailing;
   }
+  const LOCALIZATION_SKIP = '.game-card h3,.queue-info strong,#menu-name,#badges-user-name,#badges-user-handle,.badge-name';
+  function localizeTextNode(node) {
+    const parent = node?.parentElement;
+    if (!parent || parent.closest(LOCALIZATION_SKIP)) return;
+    const current = node.nodeValue || '';
+    const next = translated(current);
+    if (next !== current) node.nodeValue = next;
+  }
+  function localizeAttribute(element, name) {
+    if (!element?.hasAttribute?.(name)) return;
+    const current = element.getAttribute(name);
+    const next = translated(current);
+    if (next !== current) element.setAttribute(name, next);
+  }
+  function localizeElementAttributes(element) {
+    ['placeholder', 'title', 'aria-label'].forEach(name => localizeAttribute(element, name));
+  }
   function localizeDOM(root = document.body) {
+    if (!root) return;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let node;
-    while ((node = walker.nextNode())) {
-      if (node.parentElement?.closest('.game-card h3,.queue-info strong,#menu-name,#badges-user-name,#badges-user-handle,.badge-name,.badge-group-name')) continue;
-      node.nodeValue = translated(node.nodeValue);
-    }
-    const attrs = ['placeholder', 'title', 'aria-label'];
-    if (root.nodeType === 1 && root.matches?.('[placeholder],[title],[aria-label]')) attrs.forEach(name => { if (root.hasAttribute(name)) root.setAttribute(name, translated(root.getAttribute(name))); });
-    root.querySelectorAll?.('[placeholder],[title],[aria-label]').forEach(el => attrs.forEach(name => { if (el.hasAttribute(name)) el.setAttribute(name, translated(el.getAttribute(name))); }));
+    while ((node = walker.nextNode())) localizeTextNode(node);
+    if (root.nodeType === 1) localizeElementAttributes(root);
+    root.querySelectorAll?.('[placeholder],[title],[aria-label]').forEach(localizeElementAttributes);
+  }
+  function observeLocalization() {
+    const observer = new MutationObserver(records => {
+      records.forEach(record => {
+        if (record.type === 'characterData') localizeTextNode(record.target);
+        else if (record.type === 'attributes') localizeAttribute(record.target, record.attributeName);
+        else record.addedNodes.forEach(node => {
+          if (node.nodeType === Node.TEXT_NODE) localizeTextNode(node);
+          else if (node.nodeType === Node.ELEMENT_NODE) localizeDOM(node);
+        });
+      });
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label'] });
   }
   function applyLanguage(lang = activeLocale) {
     activeLocale = TRANSLATIONS[lang] ? lang : 'en';
     const locale = activeLocale;
     document.documentElement.lang = locale;
-    document.documentElement.dir = 'ltr';
-    document.body.dir = 'ltr';
+    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+    document.body.dir = locale === 'ar' ? 'rtl' : 'ltr';
+    document.body.lang = locale;
     document.documentElement.dataset.lang = locale;
     storage.set('sb3-lang', locale);
     localizeDOM(document.body);
@@ -868,6 +915,7 @@
 
   applyTheme(state.theme);
   applyLanguage(activeLocale);
+  observeLocalization();
   showScreen('splash');
   renderGames();
   renderQueue();

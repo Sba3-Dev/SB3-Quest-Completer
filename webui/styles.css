@@ -561,9 +561,30 @@ html, body { direction: ltr; }
 .badges-login-icon svg{display:block;width:40px;height:40px}
 .badges-login-panel .primary-button{min-width:210px;padding:11px 22px}
 .badge-icon{width:40px;height:40px;object-fit:contain;filter:drop-shadow(0 3px 7px rgba(0,0,0,.42))}
-#user-count{order:-1;margin-right:0}
+#user-count{margin:0}
 
 
 /* Requested header order and neutral Discord login treatment */
-.brand{order:0;flex:0 0 auto}#user-count{order:1;margin-left:0;margin-right:0}.search-wrap{order:2;margin:0}
+.brand{flex:0 0 auto}#user-count{margin:0}.search-wrap{margin:0}
 .badges-login-icon{background:rgba(145,151,160,.12);color:#9297a0;box-shadow:none}.badges-login-panel{text-align:center}.badges-login-hint{max-width:300px;margin:-5px auto 14px;color:var(--muted);font-size:12px;line-height:1.5}
+
+/* Keep visual header order simple: brand, count, search, badges, account, window controls. */
+.topbar>.brand,.topbar>#user-count,.topbar>.search-wrap,.topbar>.badge-nav-button,.topbar>.topbar-users{order:0}
+.topbar>.search-wrap{flex:1;min-width:100px;max-width:610px;margin:0}
+.topbar-users{direction:ltr}
+.account-anchor{position:relative;flex:0 0 auto}
+.account-anchor .account-menu{top:43px;right:0}
+
+/* Arabic is RTL throughout the app; keep the toolbar's physical order fixed. */
+html[data-lang="ar"],html[data-lang="ar"] body{direction:rtl}
+html[data-lang="ar"] .topbar{direction:ltr}
+html[data-lang="ar"] .topbar-users,html[data-lang="ar"] .account-anchor{direction:ltr}
+html[data-lang="ar"] .search-wrap input{direction:rtl;text-align:right}
+html[data-lang="ar"] .account-menu{direction:rtl}
+html[data-lang="ar"] .account-menu>button:not(.account-menu-head button){text-align:right}
+html[data-lang="ar"] .badges-modal.discord-badges{direction:rtl;text-align:right}
+html[data-lang="ar"] .badge-group-meta{margin-left:0;margin-right:auto}
+html[data-lang="ar"] .badge-tile{direction:ltr}
+html[data-lang="ar"] .modal-close{right:auto;left:13px}
+html[data-lang="ar"] .queue-list{padding-right:0;padding-left:2px}
+@media(max-width:900px){.brand div:last-child{display:block!important}}
