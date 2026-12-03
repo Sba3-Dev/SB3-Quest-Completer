@@ -38,7 +38,7 @@
       'Expert':'محترف', 'Veteran':'مخضرم', 'Elite':'نخبة', 'Legend':'أسطورة', 'Mythic':'خرافي', 'Initiate':'مبتدئ', 'Novice':'ناشئ',
       'Regular':'منتظم', 'Adept':'ماهر', 'Proficient':'متقن', 'Devoted':'مخلص', 'Seasoned':'متمرس', 'Ironclad':'صلب',
       'Unshakeable':'راسخ', 'Eternal':'أبدي', 'HypeSquad':'فريق الحماس', 'Bravery':'الشجاعة', 'Brilliance':'التألق', 'Balance':'التوازن',
-      'Variety':'التنوع', 'Time':'الوقت', 'Estimated remaining:':'الوقت المتبقي التقديري:', 'Section':'القسم', 'Batch':'الدفعة', 'Waiting':'بانتظار البدء',
+      'Variety':'التنوع', 'Time':'الوقت', 'Estimated remaining:':'الوقت المتبقي التقديري:', 'Section':'القسم', 'Batch':'الدفعة', 'Waiting':'بانتظار البدء', 'badge':'شارة',
       'Overall progress':'التقدم الإجمالي', 'Select at least one badge to start.':'اختر شارة واحدة على الأقل للبدء.',
       'Start Selected Badges':'بدء الشارات المحددة', 'Are you sure?':'هل أنت متأكد؟',
       'Do you want to sign out of SB3 Quest Completer?':'هل تريد تسجيل الخروج من SB3 Quest Completer؟', 'Yes':'نعم', 'No':'لا',
@@ -800,6 +800,11 @@
     });
   }
 
+  function formatBadgeAmount(value) {
+    const amount = Math.max(0, Number(value) || 0);
+    return amount.toLocaleString(activeLocale === 'ar' ? 'ar' : 'en', { maximumFractionDigits: 1 });
+  }
+
   window.updateBadgePlan = function(plan) {
     if (!Array.isArray(plan) || !plan.length) return;
     const area = $('badges-progress-area');
@@ -814,9 +819,12 @@
       const row = $(item.type + '-progress-row');
       const progress = $(item.type + '-progress');
       const timer = $(item.type + '-timer');
+      const count = $(item.type + '-count');
+      const target = Math.max(0, Number(item.target) || 0);
       if (row) { row.hidden = false; row.classList.toggle('active', index === 0); area.appendChild(row); }
-      if (progress) { progress.max = Math.max(1, Number(item.batches) || 1); progress.value = 0; }
+      if (progress) { progress.max = Math.max(1, target); progress.value = 0; }
       if (timer) timer.textContent = formatBadgeDuration(item.estimated_seconds);
+      if (count) count.textContent = `0 / ${formatBadgeAmount(target)}${item.unit ? ' ' + translated(item.unit) : ''}`;
       badgeSectionProgress[item.type] = 0;
     });
 
@@ -844,22 +852,25 @@
     if (overallBar) overallBar.value = badgePlanSeconds ? Math.min(100, weighted / badgePlanSeconds * 100) : 0;
 
     const now = Date.now();
-    let sectionRemaining = Math.max(0, Number(remaining) || 0);
-    if (Number(current) <= 0) sectionRemaining = Math.max(0, Number(item.estimated_seconds) || 0);
-    const previousSectionRemaining = badgeSectionDeadlines[section]
-      ? Math.max(0, (badgeSectionDeadlines[section] - now) / 1000)
-      : sectionRemaining;
-    badgeSectionDeadlines[section] = now + Math.min(previousSectionRemaining, sectionRemaining) * 1000;
+    const sectionRemaining = Math.max(0, Number(remaining) || 0);
+    badgeSectionDeadlines[section] = now + sectionRemaining * 1000;
+    const futureSeconds = badgePlan.slice(index + 1).reduce((sum, entry) => sum + Math.max(0, Number(entry.estimated_seconds) || 0), 0);
+    badgeOverallDeadline = now + (sectionRemaining + futureSeconds) * 1000;
 
     const stage = $('badge-overall-stage');
     const batch = $('badge-overall-batch');
     const names = { variety: 'Variety', time: 'Time', hypesquad: 'HypeSquad' };
+    const count = $(section + '-count');
+    const unit = item.unit || (section === 'variety' ? 'games' : section === 'time' ? 'hrs' : 'badge');
+    if (count) count.textContent = `${formatBadgeAmount(current)} / ${formatBadgeAmount(total)}${unit ? ' ' + translated(unit) : ''}`;
     badgePlan.forEach(entry => {
       const row = $(entry.type + '-progress-row');
       if (row) row.classList.toggle('active', entry.type === section);
     });
     if (stage) stage.textContent = `${translated('Section')} ${index + 1} ${translated('of')} ${badgePlan.length}: ${translated(names[section] || section)}`;
-    if (batch) batch.textContent = `${translated('Batch')} ${Math.max(1, Number(current) || 1)} ${translated('of')} ${batchTotal}`;
+    const unitPerBatch = section === 'variety' ? 10 : section === 'time' ? 500 : 1;
+    const currentBatch = Number(current) > 0 ? Math.ceil(Number(current) / unitPerBatch) : 1;
+    if (batch) batch.textContent = `${translated('Batch')} ${Math.min(batchTotal, currentBatch)} ${translated('of')} ${batchTotal}`;
     refreshBadgeCountdown();
   }
 
@@ -930,12 +941,14 @@
     else startBadgeCompletion();
   }
 
-  window.updateBadgeProgress = function(section, current, total, remaining) {
+  window.updateBadgeProgress = function(update) {
+    if (!update || typeof update !== 'object') return;
+    const { section, sent, total, remaining } = update;
     const row = $(section + '-progress-row'); if (row) row.hidden = false;
     const p = $(section + '-progress'), t = $(section + '-timer');
-    if (p) { p.max = total; p.value = current; }
+    if (p) { p.max = Math.max(1, Number(total) || 1); p.value = Math.max(0, Number(sent) || 0); }
     if (t) t.textContent = formatBadgeDuration(remaining);
-    updateBadgeOverallProgress(section, current, total, remaining);
+    updateBadgeOverallProgress(section, sent, total, remaining);
   };
 
   window.showBadgeError = function(message) {

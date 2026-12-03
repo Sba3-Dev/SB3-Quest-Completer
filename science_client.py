@@ -4,7 +4,7 @@ import json
 import random
 import time
 import uuid
-from typing import Any
+from typing import Any, Callable
 
 try:
     import requests
@@ -151,55 +151,84 @@ class ScienceClient:
         self,
         games: list[dict[str, Any]],
         *,
-        total_hours: int,
-        max_hours: int = 5000,
-        max_seconds: float = 90.0,
-        min_batch_seconds: float = 2.5,
+        total_hours: float,
+        target_duration_seconds: float,
+        min_interval_seconds: float = 0.0,
+        progress_callback: Callable[[int, int], None] | None = None,
+        stop_check: Callable[[], bool] | None = None,
     ) -> int:
         if not games or total_hours <= 0:
             return 0
-        batch_duration = (total_hours / max_hours) * max_seconds
-        batch_duration = max(min_batch_seconds, batch_duration)
-        hours_per_game = total_hours / len(games)
+        valid_games = [
+            (game, str(game.get("id") or game.get("application_id") or ""))
+            for game in games
+        ]
+        valid_games = [(game, app_id) for game, app_id in valid_games if app_id]
+        if not valid_games:
+            return 0
+        interval = max(min_interval_seconds, target_duration_seconds / max(1, len(valid_games) - 1))
+        hours_per_game = total_hours / len(valid_games)
         duration_ms = int(hours_per_game * 3600 * 1000)
-        for game in games:
-            app_id = str(game.get("id") or game.get("application_id") or "")
-            if not app_id:
-                continue
+        started = time.monotonic()
+        for index, (game, app_id) in enumerate(valid_games):
+            if index:
+                deadline = started + interval * index
+                while deadline > time.monotonic():
+                    if stop_check and stop_check():
+                        return index
+                    time.sleep(min(0.1, deadline - time.monotonic()))
+            if stop_check and stop_check():
+                return index
             events = self.build_launch_and_heartbeat(
                 app_id,
                 duration_ms=duration_ms,
                 executable_fingerprint=str(uuid.uuid4()),
             )
             self.post_events(events)
-            time.sleep(batch_duration)
-        return len(games)
+            if progress_callback:
+                progress_callback(index + 1, len(valid_games))
+        return len(valid_games)
 
     def claim_variety_batched(
         self,
         games: list[dict[str, Any]],
         *,
         max_games: int = 100,
-        max_seconds: float = 30.0,
-        min_batch_seconds: float = 2.5,
+        target_duration_seconds: float = 30.0,
+        min_interval_seconds: float = 0.0,
+        progress_callback: Callable[[int, int], None] | None = None,
+        stop_check: Callable[[], bool] | None = None,
     ) -> int:
         if not games:
             return 0
         target_games = games[:max_games]
-        batch_duration = (len(target_games) / max_games) * max_seconds
-        batch_duration = max(min_batch_seconds, batch_duration)
-        for game in target_games:
-            app_id = str(game.get("id") or game.get("application_id") or "")
-            if not app_id:
-                continue
+        valid_games = [
+            (game, str(game.get("id") or game.get("application_id") or ""))
+            for game in target_games
+        ]
+        valid_games = [(game, app_id) for game, app_id in valid_games if app_id]
+        if not valid_games:
+            return 0
+        interval = max(min_interval_seconds, target_duration_seconds / max(1, len(valid_games) - 1))
+        started = time.monotonic()
+        for index, (game, app_id) in enumerate(valid_games):
+            if index:
+                deadline = started + interval * index
+                while deadline > time.monotonic():
+                    if stop_check and stop_check():
+                        return index
+                    time.sleep(min(0.1, deadline - time.monotonic()))
+            if stop_check and stop_check():
+                return index
             events = self.build_launch_and_heartbeat(
                 app_id,
                 duration_ms=60_000,
                 executable_fingerprint=str(uuid.uuid4()),
             )
             self.post_events(events)
-            time.sleep(batch_duration)
-        return len(target_games)
+            if progress_callback:
+                progress_callback(index + 1, len(valid_games))
+        return len(valid_games)
 
     def set_hypesquad(self, house: str) -> bool:
         house_ids = {"Bravery": 1, "Brilliance": 2, "Balance": 3}

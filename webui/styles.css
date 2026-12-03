@@ -310,6 +310,15 @@ html,body{background:var(--bg)}body:before,body:after{display:none}.app-shell{ba
   color: var(--muted);
   min-width: 75px;
 }
+.badges-progress-area .badge-progress-row progress { min-width: 36px; }
+.badges-progress-area .badge-count {
+  min-width: 76px;
+  color: var(--muted);
+  font-size: 10px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .badges-progress-area progress {
   flex: 1;
   height: 7px;

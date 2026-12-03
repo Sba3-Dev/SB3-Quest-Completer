@@ -14,6 +14,10 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
+BADGE_VARIETY_GAMES_PER_SECOND = 10.0
+BADGE_TIME_HOURS_PER_SECOND = 28.0
+BADGE_VARIETY_BATCH_SIZE = 10
+
 try:
     import requests
 except ImportError:
@@ -40,18 +44,21 @@ def _badge_workload_plan(sections: list[dict[str, Any]], games_count: int) -> li
         stype = section["type"]
         value = section["value"]
         if stype == "hypesquad":
+            target, unit = 1, "badge"
             batches, seconds = 1, 2.0
         elif stype == "variety":
-            game_count = min(max(0, games_count), int(value))
-            batches = max(1, (game_count + 9) // 10)
-            seconds = batches * 3.0
+            target, unit = min(max(0, games_count), int(value)), "games"
+            batches = max(1, (target + BADGE_VARIETY_BATCH_SIZE - 1) // BADGE_VARIETY_BATCH_SIZE)
+            seconds = target / BADGE_VARIETY_GAMES_PER_SECOND
         else:
-            hours = int(value)
-            batches = max(1, (hours + 499) // 500)
-            seconds = batches * max(2.5, (hours / 5000.0) * 90.0)
+            target, unit = max(0, int(value)), "hrs"
+            batches = max(1, (target + 499) // 500)
+            seconds = target / BADGE_TIME_HOURS_PER_SECOND
         planned.append((seconds, {
             "type": stype,
             "value": value,
+            "target": target,
+            "unit": unit,
             "batches": batches,
             "estimated_seconds": round(seconds, 1),
         }))
@@ -997,7 +1004,7 @@ class WebRuntime:
                 print(f"[Badge] section={stype} value={svalue} games={len(games)}")
 
                 if stype == "hypesquad":
-                    self._send_badge_progress("hypesquad", 0, 1, 0)
+                    self._send_badge_progress("hypesquad", 0, 1, 2.0, "badge")
                     try:
                         client.set_hypesquad(svalue)
                         print(f"[Badge] HypeSquad {svalue} OK")
@@ -1005,43 +1012,59 @@ class WebRuntime:
                         print(f"[Badge] HypeSquad {svalue} FAIL: {e}")
                         self._send_badge_error(f"hypesquad: {e}")
                         return
-                    self._send_badge_progress("hypesquad", 1, 1, 0)
+                    self._send_badge_progress("hypesquad", 1, 1, 0, "badge")
 
                 elif stype == "variety":
                     variety_games = games[:svalue]
-                    batch_size = 10
-                    total_batches = max(1, (len(variety_games) + batch_size - 1) // batch_size)
-                    batch_duration = 3.0
-                    self._send_badge_progress("variety", 0, total_batches, total_batches * batch_duration)
-                    for i in range(total_batches):
-                        if self.badge_stop_event.is_set():
-                            break
-                        batch = variety_games[i * batch_size : (i + 1) * batch_size]
-                        if not batch:
-                            break
-                        client.claim_variety_batched(batch, max_games=len(batch), max_seconds=3.0)
-                        remaining = int((total_batches - i - 1) * batch_duration)
-                        self._send_badge_progress("variety", i + 1, total_batches, remaining)
+                    total_games = len(variety_games)
+                    section_started = time.monotonic()
+
+                    def report_variety_progress(sent: int) -> None:
+                        elapsed = max(0.0, time.monotonic() - section_started)
+                        effective_elapsed = max(elapsed, sent / BADGE_VARIETY_GAMES_PER_SECOND)
+                        rate = sent / effective_elapsed if effective_elapsed > 0 else BADGE_VARIETY_GAMES_PER_SECOND
+                        remaining = (total_games - sent) / max(rate, 0.001)
+                        self._send_badge_progress("variety", sent, total_games, remaining, "games")
+
+                    report_variety_progress(0)
+                    if not self.badge_stop_event.is_set():
+                        client.claim_variety_batched(
+                            variety_games,
+                            max_games=100,
+                            target_duration_seconds=total_games / BADGE_VARIETY_GAMES_PER_SECOND,
+                            min_interval_seconds=0.0,
+                            progress_callback=lambda current, _total: report_variety_progress(current),
+                            stop_check=self.badge_stop_event.is_set,
+                        )
                     if not self.badge_stop_event.is_set():
                         self._bump_history(variety=svalue)
 
                 elif stype == "time":
-                    time_games = games[: min(len(games), 50)]
-                    batch_duration = max(2.5, (svalue / 5000.0) * 90.0)
-                    total_batches = max(1, (svalue + 499) // 500)
-                    hours_per_batch = svalue / total_batches
-                    self._send_badge_progress("time", 0, total_batches, total_batches * batch_duration)
-                    for i in range(total_batches):
-                        if self.badge_stop_event.is_set():
-                            break
+                    total_hours = float(svalue)
+                    post_count = max(1, (svalue + 499) // 500)
+                    available_games = games[: min(len(games), 10)]
+                    time_games = [available_games[i % len(available_games)] for i in range(post_count)]
+                    section_started = time.monotonic()
+
+                    def report_time_progress(sent: float) -> None:
+                        elapsed = max(0.0, time.monotonic() - section_started)
+                        effective_elapsed = max(elapsed, sent / BADGE_TIME_HOURS_PER_SECOND)
+                        rate = sent / effective_elapsed if effective_elapsed > 0 else BADGE_TIME_HOURS_PER_SECOND
+                        remaining = (total_hours - sent) / max(rate, 0.001)
+                        self._send_badge_progress("time", sent, total_hours, remaining, "hrs")
+
+                    report_time_progress(0.0)
+                    if not self.badge_stop_event.is_set():
                         client.claim_playtime_batched(
-                            time_games[:10],
-                            total_hours=int(round(hours_per_batch)),
-                            max_hours=500,
-                            max_seconds=batch_duration,
+                            time_games,
+                            total_hours=total_hours,
+                            target_duration_seconds=total_hours / BADGE_TIME_HOURS_PER_SECOND,
+                            min_interval_seconds=0.0,
+                            progress_callback=lambda current, total: report_time_progress(
+                                total_hours * current / max(total, 1)
+                            ),
+                            stop_check=self.badge_stop_event.is_set,
                         )
-                        remaining = int((total_batches - i - 1) * batch_duration)
-                        self._send_badge_progress("time", i + 1, total_batches, remaining)
                     if not self.badge_stop_event.is_set():
                         self._bump_history(hours=svalue)
 
@@ -1050,8 +1073,9 @@ class WebRuntime:
         except Exception as e:
             self._send_badge_error(str(e))
 
-    def _send_badge_progress(self, section, current, total, remaining) -> None:
-        self._evaluate(f"window.updateBadgeProgress('{section}', {current}, {total}, {remaining})")
+    def _send_badge_progress(self, section, current, total, remaining, unit="") -> None:
+        payload = self._json({"section": section, "sent": current, "total": total, "remaining": remaining, "unit": unit})
+        self._evaluate(f"window.updateBadgeProgress({payload})")
 
     def _send_badge_error(self, message: str) -> None:
         safe = str(message).replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
