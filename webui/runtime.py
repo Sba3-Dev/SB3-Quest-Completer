@@ -145,6 +145,7 @@ class WebRuntime:
         self.health_state = {"status": "splash", "version": self.mina.VERSION}
         self.health_checked_at = 0.0
         self.health_busy = False
+        self.user_count_busy = False
         self.update_cancel_event = threading.Event()
         self.update_busy = False
         self.window_maximized = False
@@ -189,9 +190,8 @@ class WebRuntime:
         user = session.get("user") or {}
         user_id = str(user.get("id") or "")
         avatar_hash = str(user.get("avatar") or "")
-        avatar = (f"https://cdn.discordapp.com/avatars/{user_id}/{avatar_hash}.png?size=128"
-                  if user_id and avatar_hash else
-                  f"https://cdn.discordapp.com/embed/avatars/{int(user_id) % 5 if user_id.isdigit() else 0}.png")
+        avatar = self._discord_avatar_url(user)
+        user_count = self.mina._normalized_user_count(session.get("user_count"))
         return {
             "version": self.mina.VERSION,
             "authenticated": bool(session.get("refresh_token")),
@@ -200,10 +200,20 @@ class WebRuntime:
             "language": self.load_language(),
             "user": user,
             "avatar": avatar,
-            "user_count": int(session.get("user_count") or 0),
+            "user_count": user_count,
             "games": self._public_games(),
             "queue": self._public_queue(),
         }
+
+    @staticmethod
+    def _discord_avatar_url(user: dict[str, Any]) -> str:
+        user_id = str(user.get("id") or "")
+        avatar_hash = str(user.get("avatar") or "")
+        if user_id.isdigit() and avatar_hash and all(char.isalnum() or char == "_" for char in avatar_hash):
+            extension = "gif" if avatar_hash.startswith("a_") else "png"
+            return f"https://cdn.discordapp.com/avatars/{user_id}/{avatar_hash}.{extension}?size=128"
+        default_index = ((int(user_id) >> 22) % 6) if user_id.isdigit() else 0
+        return f"https://cdn.discordapp.com/embed/avatars/{default_index}.png?size=128"
 
     @staticmethod
     def _preferences_file() -> Path:
@@ -318,7 +328,7 @@ class WebRuntime:
                 with self.lock:
                     self.health_state = state
                 return dict(state)
-            valid, reason = self.mina.check_saved_discord_session(force_refresh=True)
+            valid, reason = self.mina.check_saved_discord_session(force_refresh=False)
             if not valid:
                 status = "membership" if reason == "not_in_guild" else "login"
                 if reason == "network" and session.get("refresh_token"):
@@ -365,6 +375,27 @@ class WebRuntime:
     def open_login(self) -> None:
         threading.Thread(target=self._login_worker, daemon=True, name="sb3-web-login").start()
 
+    def refresh_user_count(self) -> None:
+        with self.lock:
+            if self.user_count_busy:
+                return
+            self.user_count_busy = True
+
+        def worker() -> None:
+            try:
+                count = self.mina.fetch_public_user_count()
+                if count is None:
+                    return
+                self.mina.update_saved_discord_user_count(count)
+                self._evaluate("window.sb3Web.setUserCount(%s)" % self._json(count))
+            except Exception:
+                pass
+            finally:
+                with self.lock:
+                    self.user_count_busy = False
+
+        threading.Thread(target=worker, daemon=True, name="sb3-user-count").start()
+
     def _login_worker(self) -> None:
         try:
             old = self.mina.webview
@@ -378,6 +409,7 @@ class WebRuntime:
                     self.health_state = {"status": "main", "reason": "ok", "version": self.mina.VERSION}
                 self._evaluate("window.sb3Web.showScreen('main'); window.pywebview.api.bootstrap().then(window.sb3Web.bootstrap)")
                 self.refresh_library()
+                self.refresh_user_count()
             elif reason == "not_in_guild":
                 self._evaluate("window.sb3Web.showScreen('membership')")
             else:
@@ -391,12 +423,13 @@ class WebRuntime:
     def refresh_membership(self) -> None:
         def w():
             try:
-                valid, _ = self.mina.check_saved_discord_session(force_refresh=True)
+                valid, _ = self.mina.check_saved_discord_session(force_refresh=False)
                 if valid:
                     with self.lock:
                         self.health_state = {"status": "main", "reason": "ok", "version": self.mina.VERSION}
                     self._evaluate("window.sb3Web.setMembershipBusy(false, 'Membership confirmed.'); window.sb3Web.showScreen('main'); window.pywebview.api.bootstrap().then(window.sb3Web.bootstrap)")
                     self.refresh_library()
+                    self.refresh_user_count()
                 else:
                     self._evaluate("window.sb3Web.setMembershipBusy(false, 'Join the server first, then try again.')")
                     self._notify("You are not a member of the required server yet")

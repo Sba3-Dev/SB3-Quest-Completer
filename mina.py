@@ -45,7 +45,8 @@ except ImportError:
     webview = None
 
 APP_NAME = "SB3 Quest Completer"
-VERSION = "1.0.7"
+VERSION = "1.0.8"
+_DISCORD_SESSION_LOCK = threading.RLock()
 # Set this to the raw URL of the public update.json file in your GitHub repository.
 # Example: https://raw.githubusercontent.com/OWNER/REPO/main/update.json
 UPDATE_MANIFEST_URL = os.getenv(
@@ -401,13 +402,28 @@ def load_discord_session() -> dict[str, Any]:
         return {}
 
 
-def save_discord_session(data: dict[str, Any]) -> None:
+def save_discord_session(data: dict[str, Any]) -> bool:
+    path = discord_session_file()
+    temp_path: Path | None = None
     try:
-        path = discord_session_file()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    except OSError:
-        pass
+        with _DISCORD_SESSION_LOCK:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+            temp_path = Path(temp_name)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(data, stream, ensure_ascii=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp_path, path)
+            return True
+    except (OSError, TypeError, ValueError):
+        return False
+    finally:
+        if temp_path is not None:
+            try:
+                temp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def clear_discord_session() -> None:
@@ -432,6 +448,43 @@ def worker_json_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _normalized_user_count(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 0 else None
+    if isinstance(value, str) and value.strip().isascii() and value.strip().isdigit():
+        return int(value.strip())
+    return None
+
+
+def fetch_public_user_count() -> int | None:
+    if not requests:
+        return None
+    try:
+        response = requests.get(f"{DISCORD_AUTH_WORKER_URL}/stats", timeout=(2, 5))
+        if not response.ok:
+            return None
+        data = response.json()
+        if not isinstance(data, dict) or not data.get("ok"):
+            return None
+        return _normalized_user_count(data.get("user_count"))
+    except Exception:
+        return None
+
+
+def update_saved_discord_user_count(value: Any) -> bool:
+    count = _normalized_user_count(value)
+    if count is None:
+        return False
+    with _DISCORD_SESSION_LOCK:
+        session = load_discord_session()
+        if not session.get("refresh_token"):
+            return False
+        session["user_count"] = count
+        return save_discord_session(session)
+
+
 def analytics_client_metadata() -> dict[str, str]:
     return {
         "app_version": VERSION,
@@ -441,34 +494,42 @@ def analytics_client_metadata() -> dict[str, str]:
 
 
 def check_saved_discord_session(force_refresh: bool = False) -> tuple[bool, str]:
-    session = load_discord_session()
-    refresh_token = str(session.get("refresh_token") or "")
-    if not refresh_token:
-        return False, "missing_session"
-    try:
-        result = worker_json_post("/session/check", {
-            "refresh_token": refresh_token,
-            "access_token": session.get("access_token") or "",
-            "force_refresh": force_refresh,
-            **analytics_client_metadata(),
-        })
-    except Exception:
-        return False, "network"
-    if result.get("ok") and result.get("member"):
-        save_discord_session({"refresh_token": result.get("refresh_token", refresh_token),
-                              "access_token": result.get("access_token") or session.get("access_token") or "",
-                              "guild_id": DISCORD_GUILD_ID,
-                              "user": result.get("user") or session.get("user") or {},
-                              "user_count": result.get("user_count", session.get("user_count", 0))})
-        return True, "ok"
-    rotated_token = str(result.get("refresh_token") or "")
-    if rotated_token:
-        save_discord_session({"refresh_token": rotated_token,
-                              "access_token": result.get("access_token") or session.get("access_token") or "",
-                              "guild_id": DISCORD_GUILD_ID,
-                              "user": result.get("user") or session.get("user") or {},
-                              "user_count": result.get("user_count", session.get("user_count", 0))})
-    return False, str(result.get("error") or "invalid_session")
+    with _DISCORD_SESSION_LOCK:
+        session = load_discord_session()
+        refresh_token = str(session.get("refresh_token") or "")
+        if not refresh_token:
+            return False, "missing_session"
+        try:
+            result = worker_json_post("/session/check", {
+                "refresh_token": refresh_token,
+                "access_token": session.get("access_token") or "",
+                "user": session.get("user") or {},
+                "force_refresh": force_refresh,
+                **analytics_client_metadata(),
+            })
+        except Exception:
+            return False, "network"
+        saved_count = _normalized_user_count(session.get("user_count"))
+        user_count = _normalized_user_count(result.get("user_count"))
+        if user_count is None:
+            user_count = saved_count
+        if result.get("ok") and result.get("member"):
+            saved = save_discord_session({"refresh_token": result.get("refresh_token") or refresh_token,
+                                          "access_token": result.get("access_token") or session.get("access_token") or "",
+                                          "guild_id": DISCORD_GUILD_ID,
+                                          "user": result.get("user") or session.get("user") or {},
+                                          "user_count": user_count})
+            return (True, "ok") if saved else (False, "session_persist_failed")
+        rotated_token = str(result.get("refresh_token") or "")
+        if rotated_token:
+            saved = save_discord_session({"refresh_token": rotated_token,
+                                          "access_token": result.get("access_token") or session.get("access_token") or "",
+                                          "guild_id": DISCORD_GUILD_ID,
+                                          "user": result.get("user") or session.get("user") or {},
+                                          "user_count": user_count})
+            if not saved:
+                return False, "session_persist_failed"
+        return False, str(result.get("error") or "invalid_session")
 
 
 def discord_login() -> tuple[bool, str]:
@@ -583,11 +644,15 @@ def discord_login() -> tuple[bool, str]:
     except Exception:
         return False, "network"
     if result.get("refresh_token"):
-        save_discord_session({"refresh_token": result["refresh_token"],
-                              "access_token": result.get("access_token") or "",
-                              "guild_id": DISCORD_GUILD_ID,
-                              "user": result.get("user") or {},
-                              "user_count": result.get("user_count", 0)})
+        session = {"refresh_token": result["refresh_token"],
+                   "access_token": result.get("access_token") or "",
+                   "guild_id": DISCORD_GUILD_ID,
+                   "user": result.get("user") or {}}
+        user_count = _normalized_user_count(result.get("user_count"))
+        if user_count is not None:
+            session["user_count"] = user_count
+        if not save_discord_session(session):
+            return False, "session_persist_failed"
         if result.get("ok") and result.get("member"):
             return True, "ok"
         return False, str(result.get("error") or "not_in_guild")

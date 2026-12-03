@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const storage = (() => { try { const store = window.localStorage; return { get:(k,f)=>{try{return store.getItem(k)||f}catch(_){return f}}, set:(k,v)=>{try{store.setItem(k,v)}catch(_){}} }; } catch(_) { return { get:(_k,f)=>f, set:()=>{} }; } })();
-  const state = { games: [], queue: [], query: '', page: 0, pageSize: 84, theme: storage.get('sb3-theme','red'), user: {}, avatar: '', badgeLoginActive: false, hasSavedSession: false };
+  const state = { games: [], queue: [], query: '', page: 0, pageSize: 84, theme: storage.get('sb3-theme','red'), user: {}, avatar: '', userCount: null, badgeLoginActive: false, hasSavedSession: false };
   const $ = id => document.getElementById(id);
   const api = () => window.pywebview && window.pywebview.api ? window.pywebview.api : null;
   const text = (v, f='') => String(v ?? f);
@@ -251,16 +251,21 @@
 
   function setAvatar(url, user = {}) {
     state.user = user; state.avatar = url || '';
-    const img = $('account-avatar'), mi = $('menu-avatar'), fb = $('account-initials');
+    const img = $('account-avatar'), mi = $('menu-avatar'), fb = $('account-initials'), menuFb = $('menu-initials');
     const n = user.global_name || user.username || 'SB';
     fb.textContent = initials(n);
+    menuFb.textContent = initials(n);
     $('menu-name').textContent = text(n, translated('Discord user'));
     $('menu-handle').textContent = (user.username && user.username !== n) ? `@${user.username}` : '';
+    const fallback = () => { img.hidden = true; mi.hidden = true; fb.hidden = false; menuFb.hidden = false; };
     if (url) {
-      img.src = url; mi.src = url; img.hidden = false; mi.hidden = false; fb.hidden = true;
-      img.onerror = () => { img.hidden = true; fb.hidden = false; };
-      mi.onerror = () => { mi.hidden = true; };
-    }
+      img.onerror = fallback;
+      mi.onerror = () => { mi.hidden = true; menuFb.hidden = false; };
+      img.onload = () => { img.hidden = false; fb.hidden = true; };
+      mi.onload = () => { mi.hidden = false; menuFb.hidden = true; };
+      img.src = url; mi.src = url; img.hidden = false; mi.hidden = false;
+      fb.hidden = true; menuFb.hidden = true;
+    } else fallback();
   }
 
   function renderGames() {
@@ -375,12 +380,17 @@
       $('auth-version').textContent = `v${data.version}`;
       $('current-version').textContent = `v${data.version}`;
     }
-    if ($('settings-user-count-value') && Number.isFinite(Number(data.user_count))) {
-      $('settings-user-count-value').textContent = Number(data.user_count).toLocaleString();
-    }
+    setUserCount(data.user_count);
     if (data.games) setGames(data.games);
     if (data.queue) { state.queue = data.queue; renderQueue(); }
     setAvatar(data.avatar, data.user || {});
+  }
+
+  function setUserCount(value) {
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return;
+    state.userCount = value;
+    const element = $('settings-user-count-value');
+    if (element) element.textContent = value.toLocaleString(activeLocale);
   }
 
   let healthInFlight = false;
@@ -1137,6 +1147,7 @@
     showScreen,
     onBadgeLoginResult,
     setMembershipBusy,
+    setUserCount,
   };
 
   applyTheme(state.theme);
@@ -1162,6 +1173,7 @@
       if (!data || typeof data !== 'object') throw new Error('WebView bootstrap returned no state');
       bootstrap(data);
       if (data.language && typeof applyLanguage === 'function') applyLanguage(data.language);
+      bridge?.refresh_user_count?.();
       bootstrapReady = true;
       scheduleStartupRelease();
       bridge?.refresh_library?.();
