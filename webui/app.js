@@ -7,7 +7,7 @@
   const text = (v, f='') => String(v ?? f);
   const initials = n => text(n,'SB').trim().split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase() || 'SB';
   const TRANSLATIONS = {
-    en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:'Join the server, then return here to verify your membership.', settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.' },
+    en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:'Join the server, then return here to verify your membership.', settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.', badges_login_hint:'Sign in with Discord to use this feature.' },
     ar: {
       login_desc:'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.', membership_desc:'انضم إلى الخادم، ثم عُد إلى هنا للتحقق من عضويتك.',
       settings_note:'خصّص لون الأداة وتحقق من وجود تحديثات.', updates:'التحديثات', check_updates:'التحقق من التحديثات', app_color:'لون الأداة', language:'اللغة',
@@ -28,7 +28,7 @@
       'Black and red':'أسود وأحمر', 'Soft purple':'بنفسجي هادئ', 'Calm turquoise':'فيروزي هادئ', 'White':'أبيض', 'English':'الإنجليزية',
       'SB3 Support Server':'خادم دعم SB3', 'Join Discord server':'الانضمام إلى خادم Discord', 'User':'المستخدم',
       'Badges take approx. 1–3 days to update on your profile.':'قد تستغرق الشارات من يوم إلى 3 أيام لتظهر في ملفك الشخصي.',
-      'Game Badges':'شارات الألعاب', 'Sign in to Discord Web':'تسجيل الدخول إلى Discord Web',
+      'Game Badges':'شارات الألعاب', 'Sign in to Discord Web':'تسجيل الدخول إلى Discord Web', 'Sign in with Discord to use this feature.':'سجّل الدخول إلى Discord لاستخدام هذه الميزة.', 'Continue with Discord':'المتابعة باستخدام Discord',
       'Before selecting badges, you need to sign in to Discord Web. A separate window will open for login.':'سجّل الدخول إلى Discord Web قبل اختيار الشارات. ستُفتح نافذة منفصلة لتسجيل الدخول.',
       'Login to Discord Web':'تسجيل الدخول إلى Discord Web', 'After login completes, the badge selection will appear here.':'بعد اكتمال تسجيل الدخول، ستظهر خيارات الشارات هنا.',
       'Account stats':'إحصاءات الحساب', 'Re-check':'إعادة الفحص', 'Clear history':'مسح السجل', 'Game Variety':'تنوع الألعاب',

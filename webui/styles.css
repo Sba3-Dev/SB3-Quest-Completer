@@ -562,3 +562,8 @@ html, body { direction: ltr; }
 .badges-login-panel .primary-button{min-width:210px;padding:11px 22px}
 .badge-icon{width:40px;height:40px;object-fit:contain;filter:drop-shadow(0 3px 7px rgba(0,0,0,.42))}
 #user-count{order:-1;margin-right:0}
+
+
+/* Requested header order and neutral Discord login treatment */
+.brand{order:0;flex:0 0 auto}#user-count{order:1;margin-left:0;margin-right:0}.search-wrap{order:2;margin:0}
+.badges-login-icon{background:rgba(145,151,160,.12);color:#9297a0;box-shadow:none}.badges-login-panel{text-align:center}.badges-login-hint{max-width:300px;margin:-5px auto 14px;color:var(--muted);font-size:12px;line-height:1.5}
