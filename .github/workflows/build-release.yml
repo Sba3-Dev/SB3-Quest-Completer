@@ -85,6 +85,15 @@ jobs:
             "installer-output/SB3QuestCompleter-Setup.exe" `
             "SB3QuestCompleter-Update.zip" --clobber
 
+      - name: Use current main as manifest base
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          git fetch origin main
+          if ($LASTEXITCODE -ne 0) { throw "Failed to fetch main before publishing the update manifest." }
+          git reset --hard origin/main
+          if ($LASTEXITCODE -ne 0) { throw "Failed to reset to current main before publishing the update manifest." }
+
       - name: Publish update manifest
         if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
         shell: pwsh
