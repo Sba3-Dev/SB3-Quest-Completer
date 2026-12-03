@@ -147,6 +147,11 @@
 
         <!-- Progress bars (above the action button) -->
         <div id="badges-progress-area" class="badges-progress-area" hidden>
+          <div class="badge-overall-row" id="badge-overall-row">
+            <div class="badge-overall-heading"><span id="badge-overall-label">Estimated remaining:</span><strong id="badge-overall-timer">--:--</strong></div>
+            <progress id="badge-overall-bar" value="0" max="100" aria-label="Overall progress"></progress>
+            <div class="badge-overall-meta"><span id="badge-overall-stage">Waiting</span><span id="badge-overall-batch"></span></div>
+          </div>
           <div class="badge-progress-row" id="variety-progress-row" hidden>
             <span class="progress-label">Variety</span>
             <progress id="variety-progress" value="0" max="100"></progress>

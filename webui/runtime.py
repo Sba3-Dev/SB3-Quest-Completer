@@ -34,6 +34,31 @@ def _version_tuple(value: Any) -> tuple[int, ...]:
     return tuple(parts or [0])
 
 
+def _badge_workload_plan(sections: list[dict[str, Any]], games_count: int) -> list[dict[str, Any]]:
+    planned = []
+    for section in sections:
+        stype = section["type"]
+        value = section["value"]
+        if stype == "hypesquad":
+            batches, seconds = 1, 2.0
+        elif stype == "variety":
+            game_count = min(max(0, games_count), int(value))
+            batches = max(1, (game_count + 9) // 10)
+            seconds = batches * 3.0
+        else:
+            hours = int(value)
+            batches = max(1, (hours + 499) // 500)
+            seconds = batches * max(2.5, (hours / 5000.0) * 90.0)
+        planned.append((seconds, {
+            "type": stype,
+            "value": value,
+            "batches": batches,
+            "estimated_seconds": round(seconds, 1),
+        }))
+    planned.sort(key=lambda item: item[0])
+    return [item[1] for item in planned]
+
+
 def _module():
     import mina
     return mina
@@ -931,10 +956,15 @@ class WebRuntime:
         if not valid_sections:
             return {"ok": False, "error": "no_valid_sections"}
 
+        with self.lock:
+            games_count = len(self.games)
+        plan = _badge_workload_plan(valid_sections, games_count)
+        ordered_sections = [{"type": item["type"], "value": item["value"]} for item in plan]
+        self._evaluate("window.updateBadgePlan(%s)" % self._json(plan))
         self.badge_stop_event.clear()
-        self.badge_thread = threading.Thread(target=self._run_badge_worker, args=(valid_sections,), daemon=True, name="sb3-badge-worker")
+        self.badge_thread = threading.Thread(target=self._run_badge_worker, args=(ordered_sections,), daemon=True, name="sb3-badge-worker")
         self.badge_thread.start()
-        return {"ok": True, "sections": len(valid_sections)}
+        return {"ok": True, "sections": len(ordered_sections), "plan": plan}
 
     def _run_badge_worker(self, sections: list[dict[str, Any]]) -> None:
         try:
@@ -981,7 +1011,8 @@ class WebRuntime:
                     variety_games = games[:svalue]
                     batch_size = 10
                     total_batches = max(1, (len(variety_games) + batch_size - 1) // batch_size)
-                    batch_duration = max(2.5, (len(variety_games) / 100.0) * 30.0)
+                    batch_duration = 3.0
+                    self._send_badge_progress("variety", 0, total_batches, total_batches * batch_duration)
                     for i in range(total_batches):
                         if self.badge_stop_event.is_set():
                             break
@@ -999,6 +1030,7 @@ class WebRuntime:
                     batch_duration = max(2.5, (svalue / 5000.0) * 90.0)
                     total_batches = max(1, (svalue + 499) // 500)
                     hours_per_batch = svalue / total_batches
+                    self._send_badge_progress("time", 0, total_batches, total_batches * batch_duration)
                     for i in range(total_batches):
                         if self.badge_stop_event.is_set():
                             break

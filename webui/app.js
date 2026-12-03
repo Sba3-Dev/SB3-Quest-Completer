@@ -38,7 +38,8 @@
       'Expert':'محترف', 'Veteran':'مخضرم', 'Elite':'نخبة', 'Legend':'أسطورة', 'Mythic':'خرافي', 'Initiate':'مبتدئ', 'Novice':'ناشئ',
       'Regular':'منتظم', 'Adept':'ماهر', 'Proficient':'متقن', 'Devoted':'مخلص', 'Seasoned':'متمرس', 'Ironclad':'صلب',
       'Unshakeable':'راسخ', 'Eternal':'أبدي', 'HypeSquad':'فريق الحماس', 'Bravery':'الشجاعة', 'Brilliance':'التألق', 'Balance':'التوازن',
-      'Variety':'التنوع', 'Time':'الوقت', 'Select at least one badge to start.':'اختر شارة واحدة على الأقل للبدء.',
+      'Variety':'التنوع', 'Time':'الوقت', 'Estimated remaining:':'الوقت المتبقي التقديري:', 'Section':'القسم', 'Batch':'الدفعة', 'Waiting':'بانتظار البدء',
+      'Overall progress':'التقدم الإجمالي', 'Select at least one badge to start.':'اختر شارة واحدة على الأقل للبدء.',
       'Start Selected Badges':'بدء الشارات المحددة', 'Are you sure?':'هل أنت متأكد؟',
       'Do you want to sign out of SB3 Quest Completer?':'هل تريد تسجيل الخروج من SB3 Quest Completer؟', 'Yes':'نعم', 'No':'لا',
       'Search games or Discord task ID':'ابحث عن لعبة أو معرّف مهمة Discord', 'Search':'بحث', 'Close':'إغلاق', 'Account':'الحساب',
@@ -467,6 +468,12 @@
   let badgeLoggedIn = false;
   let badgeRunning = false;
   let badgeScanData = null;
+  let badgePlan = [];
+  let badgePlanSeconds = 0;
+  let badgeOverallDeadline = 0;
+  let badgeCountdownTicker = null;
+  const badgeSectionDeadlines = Object.create(null);
+  const badgeSectionProgress = Object.create(null);
 
   function updateBadgeMeta(section) {
     const meta = $(section + '-meta'); if (!meta) return;
@@ -762,6 +769,100 @@
     }
   }
 
+  function formatBadgeDuration(seconds) {
+    const total = Math.max(0, Math.ceil(Number(seconds) || 0));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    return hours
+      ? `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+      : `${minutes}:${String(secs).padStart(2, '0')}`;
+  }
+
+  function clearBadgeCountdown() {
+    if (badgeCountdownTicker) clearInterval(badgeCountdownTicker);
+    badgeCountdownTicker = null;
+    badgePlan = [];
+    badgePlanSeconds = 0;
+    badgeOverallDeadline = 0;
+    Object.keys(badgeSectionDeadlines).forEach(key => delete badgeSectionDeadlines[key]);
+    Object.keys(badgeSectionProgress).forEach(key => delete badgeSectionProgress[key]);
+  }
+
+  function refreshBadgeCountdown() {
+    const overall = $('badge-overall-timer');
+    if (overall && badgeOverallDeadline) {
+      overall.textContent = formatBadgeDuration((badgeOverallDeadline - Date.now()) / 1000);
+    }
+    Object.entries(badgeSectionDeadlines).forEach(([section, deadline]) => {
+      const timer = $(section + '-timer');
+      if (timer) timer.textContent = formatBadgeDuration((deadline - Date.now()) / 1000);
+    });
+  }
+
+  window.updateBadgePlan = function(plan) {
+    if (!Array.isArray(plan) || !plan.length) return;
+    const area = $('badges-progress-area');
+    if (!area) return;
+    clearBadgeCountdown();
+    badgePlan = plan.slice();
+    badgePlanSeconds = badgePlan.reduce((sum, item) => sum + Math.max(0, Number(item.estimated_seconds) || 0), 0);
+    badgeOverallDeadline = Date.now() + badgePlanSeconds * 1000;
+    area.hidden = false;
+
+    badgePlan.forEach((item, index) => {
+      const row = $(item.type + '-progress-row');
+      const progress = $(item.type + '-progress');
+      const timer = $(item.type + '-timer');
+      if (row) { row.hidden = false; row.classList.toggle('active', index === 0); area.appendChild(row); }
+      if (progress) { progress.max = Math.max(1, Number(item.batches) || 1); progress.value = 0; }
+      if (timer) timer.textContent = formatBadgeDuration(item.estimated_seconds);
+      badgeSectionProgress[item.type] = 0;
+    });
+
+    const first = badgePlan[0];
+    const stage = $('badge-overall-stage');
+    const batch = $('badge-overall-batch');
+    const overallBar = $('badge-overall-bar');
+    if (stage) stage.textContent = `${translated('Section')} 1 ${translated('of')} ${badgePlan.length}: ${translated(first.type === 'hypesquad' ? 'HypeSquad' : first.type === 'variety' ? 'Variety' : 'Time')}`;
+    if (batch) batch.textContent = `${translated('Batch')} 1 ${translated('of')} ${Math.max(1, Number(first.batches) || 1)}`;
+    if (overallBar) { overallBar.max = 100; overallBar.value = 0; }
+    if ($('badge-overall-label')) $('badge-overall-label').textContent = translated('Estimated remaining:');
+    if (badgeCountdownTicker) clearInterval(badgeCountdownTicker);
+    badgeCountdownTicker = setInterval(refreshBadgeCountdown, 1000);
+    refreshBadgeCountdown();
+  };
+
+  function updateBadgeOverallProgress(section, current, total, remaining) {
+    const index = badgePlan.findIndex(item => item.type === section);
+    if (index < 0) return;
+    const item = badgePlan[index];
+    const batchTotal = Math.max(1, Number(total) || Number(item.batches) || 1);
+    badgeSectionProgress[section] = Math.max(0, Math.min(1, (Number(current) || 0) / batchTotal));
+    const weighted = badgePlan.reduce((sum, entry) => sum + (Number(entry.estimated_seconds) || 0) * (badgeSectionProgress[entry.type] || 0), 0);
+    const overallBar = $('badge-overall-bar');
+    if (overallBar) overallBar.value = badgePlanSeconds ? Math.min(100, weighted / badgePlanSeconds * 100) : 0;
+
+    const now = Date.now();
+    let sectionRemaining = Math.max(0, Number(remaining) || 0);
+    if (Number(current) <= 0) sectionRemaining = Math.max(0, Number(item.estimated_seconds) || 0);
+    const previousSectionRemaining = badgeSectionDeadlines[section]
+      ? Math.max(0, (badgeSectionDeadlines[section] - now) / 1000)
+      : sectionRemaining;
+    badgeSectionDeadlines[section] = now + Math.min(previousSectionRemaining, sectionRemaining) * 1000;
+
+    const stage = $('badge-overall-stage');
+    const batch = $('badge-overall-batch');
+    const names = { variety: 'Variety', time: 'Time', hypesquad: 'HypeSquad' };
+    badgePlan.forEach(entry => {
+      const row = $(entry.type + '-progress-row');
+      if (row) row.classList.toggle('active', entry.type === section);
+    });
+    if (stage) stage.textContent = `${translated('Section')} ${index + 1} ${translated('of')} ${badgePlan.length}: ${translated(names[section] || section)}`;
+    if (batch) batch.textContent = `${translated('Batch')} ${Math.max(1, Number(current) || 1)} ${translated('of')} ${batchTotal}`;
+    refreshBadgeCountdown();
+  }
+
   function startBadgeCompletion() {
     const bridge = api();
     if (!bridge?.start_badge_completion) { toast('Bridge not ready.'); return; }
@@ -773,15 +874,31 @@
     if (badgeSelection.hypesquad) sections.push({ type: 'hypesquad', value: badgeSelection.hypesquad.value });
     if (!sections.length) { toast('Please select at least one badge'); return; }
 
+    clearBadgeCountdown();
     $('badges-progress-area').hidden = false;
-    sections.forEach(s => { const row = $(s.type + '-progress-row'); if (row) row.hidden = false; });
+    sections.forEach(s => {
+      const row = $(s.type + '-progress-row');
+      const progress = $(s.type + '-progress');
+      if (row) row.hidden = false;
+      if (progress) { progress.value = 0; progress.max = 1; }
+    });
 
+    setBadgeButton('running');
+    const actionButton = $('badges-action-btn');
+    if (actionButton) actionButton.disabled = true;
     bridge.start_badge_completion({ sections }).then(response => {
       if (response && response.ok) {
-        setBadgeButton('running');
-        $('badges-status').textContent = translated('Badge system running…');
-        toast('Badge system started');
+        if (actionButton) actionButton.disabled = false;
+        if (badgeRunning) {
+          setBadgeButton('running');
+          $('badges-status').textContent = translated('Badge system running…');
+          toast('Badge system started');
+        }
       } else {
+        if (actionButton) actionButton.disabled = false;
+        clearBadgeCountdown();
+        $('badges-progress-area').hidden = true;
+        setBadgeButton('idle');
         const err = response?.error || 'unknown';
         if (err === 'not_authenticated') {
           showBadgeLoginPanel();
@@ -790,12 +907,19 @@
           toast('Error: ' + err);
         }
       }
-    }).catch(err => toast('Error: ' + (err?.message || err)));
+    }).catch(err => {
+      if (actionButton) actionButton.disabled = false;
+      clearBadgeCountdown();
+      $('badges-progress-area').hidden = true;
+      setBadgeButton('idle');
+      toast('Error: ' + (err?.message || err));
+    });
   }
 
   function cancelBadgeCompletion() {
     if (api()?.stop_badge_completion) api().stop_badge_completion();
     setBadgeButton('idle');
+    clearBadgeCountdown();
     $('badges-progress-area').hidden = true;
     $('badges-status').textContent = translated('Cancelled.');
     toast('Badge system cancelled');
@@ -810,18 +934,21 @@
     const row = $(section + '-progress-row'); if (row) row.hidden = false;
     const p = $(section + '-progress'), t = $(section + '-timer');
     if (p) { p.max = total; p.value = current; }
-    if (t) t.textContent = translated(remaining + 's');
+    if (t) t.textContent = formatBadgeDuration(remaining);
+    updateBadgeOverallProgress(section, current, total, remaining);
   };
 
   window.showBadgeError = function(message) {
     toast('Badge Error: ' + message);
     setBadgeButton('idle');
+    clearBadgeCountdown();
     $('badges-progress-area').hidden = true;
     $('badges-status').textContent = translated('Error: ' + message);
   };
 
   window.badgeCompletionDone = function() {
     setBadgeButton('idle');
+    clearBadgeCountdown();
     $('badges-progress-area').hidden = true;
     $('badges-status').textContent = translated('Badge system completed. Check your Discord in 1-3 days.');
     toast('Badge system completed');

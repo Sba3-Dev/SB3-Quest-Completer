@@ -270,11 +270,39 @@ html,body{background:var(--bg)}body:before,body:after{display:none}.app-shell{ba
   border: 1px solid var(--line);
   border-radius: 10px;
 }
+.badge-overall-row {
+  padding-bottom: 9px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.badge-overall-heading,
+.badge-overall-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.badge-overall-heading { font-size: 12px; font-weight: 700; }
+.badge-overall-heading strong { color: var(--accent-2); font-variant-numeric: tabular-nums; }
+.badge-overall-meta { color: var(--muted); font-size: 10px; }
+.badge-overall-meta span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badges-progress-area .badge-overall-row progress {
+  display: block;
+  width: 100%;
+  height: 9px;
+  margin: 8px 0 6px;
+  flex: none;
+}
 .badges-progress-area .badge-progress-row {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 6px 0;
+}
+.badges-progress-area .badge-progress-row.active {
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(var(--accent-2-rgb), .08);
 }
 .badges-progress-area .progress-label {
   font-size: 11px;
