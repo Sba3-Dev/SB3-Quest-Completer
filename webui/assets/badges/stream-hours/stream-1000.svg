@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Sensation streaming badge">
+  <defs><linearGradient id="screen" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#f295e7"/><stop offset="1" stop-color="#d94cc6"/></linearGradient></defs>
+  <path d="M10 7.5h44a2 2 0 0 1 2 2v32a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-32a2 2 0 0 1 2-2Z" fill="#20272c" stroke="#d94cc6" stroke-width="2.5"/>
+  <path d="M13 11h38v26H13z" fill="url(#screen)"/>
+  <path d="M29 44h6v5h7v2H22v-2h7z" fill="#d94cc6" stroke="#20272c" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M7 52h50l-3 4H10z" fill="#d94cc6" stroke="#20272c" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Star stream badge">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#69d4c8"/><stop offset="1" stop-color="#238fca"/></linearGradient></defs>
-  <path d="M32 3 39 9 48 8 51 17 59 23 56 32 59 41 51 47 48 56 39 55 32 61 25 55 16 56 13 47 5 41 8 32 5 23 13 17 16 8 25 9Z" fill="url(#g)" stroke="#d9fffb" stroke-width="2"/>
-  <rect x="17" y="18" width="30" height="21" rx="5" fill="#0b2528" stroke="#e8fffc" stroke-width="2"/>
-  <path d="m28 23 10 5-10 6Z" fill="#e8fffc"/><path d="M24 45h16" stroke="#0b2528" stroke-width="3" stroke-linecap="round"/>
-  <text x="32" y="54" text-anchor="middle" font-family="Arial,sans-serif" font-size="9" font-weight="700" fill="#062024">500</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Star streaming badge">
+  <defs><linearGradient id="screen" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#c5a4ff"/><stop offset="1" stop-color="#9870d8"/></linearGradient></defs>
+  <path d="M10 7.5h44a2 2 0 0 1 2 2v32a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-32a2 2 0 0 1 2-2Z" fill="#20272c" stroke="#9870d8" stroke-width="2.5"/>
+  <path d="M13 11h38v26H13z" fill="url(#screen)"/>
+  <path d="M29 44h6v5h7v2H22v-2h7z" fill="#9870d8" stroke="#20272c" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M7 52h50l-3 4H10z" fill="#9870d8" stroke="#20272c" stroke-width="1.5" stroke-linejoin="round"/>
 </svg>
