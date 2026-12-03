@@ -1,9 +1,9 @@
 {
-  "package_sha256": "9d053920aad81b789b631c6427099316aaf87a4b863494d8611251398cf745ae",
-  "version": "1.0.4",
-  "sha256": "59c8bc807bd9270c191d043202879c4820b400e00fb691cd5fef60d652036484",
-  "package_size": 32561085,
-  "installer_url": "https://github.com/Sba3-Dev/SB3-Quest-Completer/releases/download/v1.0.4/SB3QuestCompleter-Setup.exe",
-  "package_url": "https://github.com/Sba3-Dev/SB3-Quest-Completer/releases/download/v1.0.4/SB3QuestCompleter-Update.zip",
-  "size": 34791043
+  "sha256": "97adce3bd4defd3a1f023f4fc2d086383c50f1f4a9ac8fe1a2cea3480eaa75cb",
+  "installer_url": "https://github.com/Sba3-Dev/SB3-Quest-Completer/releases/download/v1.0.5/SB3QuestCompleter-Setup.exe",
+  "package_size": 32565185,
+  "package_sha256": "48750edf4eacf79ea57ffa835d4ab7762b45a67f9d9322384cbf063a442d159b",
+  "package_url": "https://github.com/Sba3-Dev/SB3-Quest-Completer/releases/download/v1.0.5/SB3QuestCompleter-Update.zip",
+  "version": "1.0.5",
+  "size": 34795809
 }
