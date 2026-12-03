@@ -48,11 +48,13 @@ class BadgeProgressTests(unittest.TestCase):
         progress = []
         client.post_events = lambda events: sent_events.append(events) or 204
 
+        used_games = []
         count = client.claim_playtime_batched(
-            [{"id": str(i)} for i in range(10)],
+            [{"id": str(i)} for i in range(179)],
             total_hours=5000,
             target_duration_seconds=0.0,
             progress_callback=lambda current, total: progress.append((current, total)),
+            game_callback=lambda game_id, hours: used_games.append((game_id, hours)),
         )
 
         self.assertEqual(count, 179)
@@ -61,6 +63,17 @@ class BadgeProgressTests(unittest.TestCase):
         self.assertAlmostEqual(sent_events[-1][1]["properties"]["duration_tracked_ms"] / 3_600_000, 16)
         self.assertAlmostEqual(sum(events[1]["properties"]["duration_tracked_ms"] for events in sent_events) / 3_600_000, 5000)
         self.assertEqual(progress[-1], (179, 179))
+        self.assertEqual(len({game_id for game_id, _ in used_games}), 179)
+
+    def test_playtime_requires_enough_unique_games(self):
+        client = ScienceClient("offline-test")
+        client.post_events = lambda events: 204
+        with self.assertRaisesRegex(ValueError, "unique games"):
+            client.claim_playtime_batched(
+                [{"id": "same"}, {"id": "same"}],
+                total_hours=29,
+                target_duration_seconds=0.0,
+            )
 
     def test_playtime_cancellation_stops_between_successful_batches(self):
         client = ScienceClient("offline-test")
@@ -70,7 +83,7 @@ class BadgeProgressTests(unittest.TestCase):
         checks = iter([False, False, True])
 
         count = client.claim_playtime_batched(
-            [{"id": "game"}],
+            [{"id": f"game-{i}"} for i in range(4)],
             total_hours=100,
             target_duration_seconds=0.0,
             progress_callback=lambda current, total: progress.append((current, total)),

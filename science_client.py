@@ -157,18 +157,29 @@ class ScienceClient:
         hours_per_batch: float = 28.0,
         min_interval_seconds: float = 0.0,
         progress_callback: Callable[[int, int], None] | None = None,
+        game_callback: Callable[[str, float], None] | None = None,
         stop_check: Callable[[], bool] | None = None,
     ) -> int:
-        if not games or total_hours <= 0 or hours_per_batch <= 0:
+        if total_hours <= 0 or hours_per_batch <= 0:
             return 0
+        if not games:
+            raise ValueError("No unused unique games are available for playtime")
         valid_games = [
             (game, str(game.get("id") or game.get("application_id") or ""))
             for game in games
         ]
         valid_games = [(game, app_id) for game, app_id in valid_games if app_id]
         if not valid_games:
-            return 0
+            raise ValueError("No unused unique games are available for playtime")
+        unique_games = []
+        seen_ids = set()
+        for game, app_id in valid_games:
+            if app_id not in seen_ids:
+                unique_games.append((game, app_id))
+                seen_ids.add(app_id)
         batch_count = max(1, math.ceil(total_hours / hours_per_batch))
+        if len(unique_games) < batch_count:
+            raise ValueError("Not enough unused unique games for the requested playtime")
         interval = max(min_interval_seconds, target_duration_seconds / max(1, batch_count - 1))
         started = time.monotonic()
         sent_hours = 0.0
@@ -181,7 +192,7 @@ class ScienceClient:
                     time.sleep(min(0.1, deadline - time.monotonic()))
             if stop_check and stop_check():
                 return index
-            _game, app_id = valid_games[index % len(valid_games)]
+            _game, app_id = unique_games[index]
             batch_hours = min(hours_per_batch, total_hours - sent_hours)
             duration_ms = int(batch_hours * 3600 * 1000)
             events = self.build_launch_and_heartbeat(
@@ -191,6 +202,8 @@ class ScienceClient:
             )
             self.post_events(events)
             sent_hours += batch_hours
+            if game_callback:
+                game_callback(app_id, batch_hours)
             if progress_callback:
                 progress_callback(index + 1, batch_count)
         return batch_count

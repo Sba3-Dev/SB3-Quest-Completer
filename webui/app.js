@@ -29,7 +29,7 @@
       'Black and red':'أسود وأحمر', 'Soft purple':'بنفسجي هادئ', 'Calm turquoise':'فيروزي هادئ', 'White':'أبيض', 'English':'الإنجليزية',
       'SB3 Support Server':'خادم دعم SB3', 'Join Discord server':'الانضمام إلى خادم Discord', 'User':'المستخدم',
       'Badges take approx. 1–3 days to update on your profile.':'قد تستغرق الشارات من يوم إلى 3 أيام لتظهر في ملفك الشخصي.',
-      'Game Badges':'شارات الألعاب', 'Sign in to Discord Web':'تسجيل الدخول إلى Discord Web', 'Sign in with Discord to use this feature.':'سجّل الدخول إلى Discord لاستخدام هذه الميزة.', 'Continue with Discord':'المتابعة باستخدام Discord',
+      'Game Badges':'شارات الألعاب', 'Member':'الأعضاء', 'Estimated remaining time:':'الوقت المتبقي التقديري:', 'Add one hour':'إضافة ساعة واحدة', 'Sign in to Discord Web':'تسجيل الدخول إلى Discord Web', 'Sign in with Discord to use this feature.':'سجّل الدخول إلى Discord لاستخدام هذه الميزة.', 'Continue with Discord':'المتابعة باستخدام Discord',
       'Before selecting badges, you need to sign in to Discord Web. A separate window will open for login.':'سجّل الدخول إلى Discord Web قبل اختيار الشارات. ستُفتح نافذة منفصلة لتسجيل الدخول.',
       'Login to Discord Web':'تسجيل الدخول إلى Discord Web', 'After login completes, the badge selection will appear here.':'بعد اكتمال تسجيل الدخول، ستظهر خيارات الشارات هنا.',
       'Selection summary':'ملخص الاختيار', 'Game Variety':'تنوع الألعاب',
@@ -375,8 +375,8 @@
       $('auth-version').textContent = `v${data.version}`;
       $('current-version').textContent = `v${data.version}`;
     }
-    if ($('user-count-value') && Number.isFinite(Number(data.user_count))) {
-      $('user-count-value').textContent = Number(data.user_count).toLocaleString();
+    if ($('settings-user-count-value') && Number.isFinite(Number(data.user_count))) {
+      $('settings-user-count-value').textContent = Number(data.user_count).toLocaleString();
     }
     if (data.games) setGames(data.games);
     if (data.queue) { state.queue = data.queue; renderQueue(); }
@@ -504,6 +504,12 @@
       row.append(name, amount);
       list.append(row);
     });
+    if (rows.length) {
+      const seconds = (badgeSelection.variety ? Number(badgeSelection.variety.value) / 10 : 0)
+        + (badgeSelection.time ? Number(badgeSelection.time.value) / 28 : 0)
+        + (badgeSelection.hypesquad ? 2 : 0);
+      rows.push(['Estimated remaining time:', formatBadgeDuration(seconds)]);
+    }
     receipt.hidden = rows.length === 0;
   }
 
@@ -648,6 +654,10 @@
     document.querySelectorAll('[data-custom-add]').forEach(button => {
       button.addEventListener('click', () => addCustomBadge(button.dataset.customAdd));
     });
+    document.querySelector('[data-time-increment]')?.addEventListener('click', () => {
+      const input = $('time-custom-input');
+      if (input) input.value = String(Math.min(Number(input.max) || 5000, (Number(input.value) || 0) + 1));
+    });
     document.querySelectorAll('.badge-custom-input').forEach(input => input.addEventListener('keydown', event => {
       if (event.key === 'Enter') {
         event.preventDefault();
@@ -670,18 +680,23 @@
         const rect = wrapper.getBoundingClientRect();
         const x = cx - rect.left;
         const zone = rect.width * 0.35;
-        const canLeft = row.scrollLeft > 2;
-        const canRight = row.scrollLeft < (row.scrollWidth - row.clientWidth - 2);
-        if (x < zone && canLeft) { leftBtn.classList.add('visible'); rightBtn.classList.remove('visible'); }
-        else if (x > rect.width - zone && canRight) { rightBtn.classList.add('visible'); leftBtn.classList.remove('visible'); }
+        const rtl = getComputedStyle(row).direction === 'rtl';
+        const maxScroll = Math.max(0, row.scrollWidth - row.clientWidth);
+        const position = Math.max(0, Math.min(maxScroll, rtl ? -row.scrollLeft : row.scrollLeft));
+        const canPrevious = position > 2;
+        const canNext = position < maxScroll - 2;
+        const previousZone = rtl ? x > rect.width - zone : x < zone;
+        const nextZone = rtl ? x < zone : x > rect.width - zone;
+        if (previousZone && canPrevious) { leftBtn.classList.add('visible'); rightBtn.classList.remove('visible'); }
+        else if (nextZone && canNext) { rightBtn.classList.add('visible'); leftBtn.classList.remove('visible'); }
         else { leftBtn.classList.remove('visible'); rightBtn.classList.remove('visible'); }
       };
       wrapper.addEventListener('mousemove', e => { lastX = e.clientX; update(e.clientX); });
       wrapper.addEventListener('mouseleave', () => { lastX = null; update(null); });
       row.addEventListener('scroll', () => { if (lastX !== null) update(lastX); });
       const step = () => { const t = row.querySelector('.badge-tile'); return t ? t.offsetWidth + 8 : 100; };
-      leftBtn.addEventListener('click', e => { e.stopPropagation(); row.scrollBy({ left: -step(), behavior: 'smooth' }); });
-      rightBtn.addEventListener('click', e => { e.stopPropagation(); row.scrollBy({ left: step(), behavior: 'smooth' }); });
+      leftBtn.addEventListener('click', e => { e.stopPropagation(); const rtl = getComputedStyle(row).direction === 'rtl'; row.scrollBy({ left: rtl ? step() : -step(), behavior: 'smooth' }); });
+      rightBtn.addEventListener('click', e => { e.stopPropagation(); const rtl = getComputedStyle(row).direction === 'rtl'; row.scrollBy({ left: rtl ? -step() : step(), behavior: 'smooth' }); });
     });
   }
 

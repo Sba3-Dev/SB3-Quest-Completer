@@ -707,10 +707,15 @@ class WebRuntime:
         except (OSError, ValueError, TypeError):
             pass
 
-    def _bump_history(self, variety: int = 0, hours: int = 0) -> None:
+    def _bump_history(self, variety: int = 0, hours: int = 0, game_id: str | None = None) -> None:
         hist = self._load_history()
         hist["sent_variety_max"] = max(int(hist.get("sent_variety_max", 0)), int(variety or 0))
         hist["sent_time_total"] = int(hist.get("sent_time_total", 0)) + int(hours or 0)
+        if game_id:
+            ids = list(dict.fromkeys(str(item) for item in hist.get("time_game_ids", []) if item))
+            if str(game_id) not in ids:
+                ids.append(str(game_id))
+            hist["time_game_ids"] = ids
         hist["last_sent_at"] = int(time.time())
         self._save_history(hist)
 
@@ -1046,7 +1051,15 @@ class WebRuntime:
 
                 elif stype == "time":
                     total_hours = float(svalue)
-                    available_games = games[: min(len(games), 10)]
+                    history = self._load_history()
+                    used_game_ids = {str(item) for item in history.get("time_game_ids", [])}
+                    available_games = []
+                    unique_ids = set()
+                    for game in games:
+                        app_id = str(game.get("id") or game.get("application_id") or "")
+                        if app_id and app_id not in unique_ids and app_id not in used_game_ids:
+                            available_games.append(game)
+                            unique_ids.add(app_id)
                     section_started = time.monotonic()
 
                     def report_time_progress(sent: float) -> None:
@@ -1067,10 +1080,9 @@ class WebRuntime:
                             progress_callback=lambda current, _total: report_time_progress(
                                 min(total_hours, current * BADGE_TIME_HOURS_PER_BATCH)
                             ),
+                            game_callback=lambda game_id, hours: self._bump_history(hours=int(hours), game_id=game_id),
                             stop_check=self.badge_stop_event.is_set,
                         )
-                    if not self.badge_stop_event.is_set():
-                        self._bump_history(hours=svalue)
 
             if not self.badge_stop_event.is_set():
                 self._send_badge_complete()
