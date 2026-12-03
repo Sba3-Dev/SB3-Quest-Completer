@@ -29,11 +29,11 @@
       'Black and red':'أسود وأحمر', 'Soft purple':'بنفسجي هادئ', 'Calm turquoise':'فيروزي هادئ', 'White':'أبيض', 'English':'الإنجليزية',
       'SB3 Support Server':'خادم دعم SB3', 'Join Discord server':'الانضمام إلى خادم Discord', 'User':'المستخدم',
       'Badges take approx. 1–3 days to update on your profile.':'قد تستغرق الشارات من يوم إلى 3 أيام لتظهر في ملفك الشخصي.',
-      'Game Badges':'شارات الألعاب', 'Member':'الأعضاء', 'Estimated remaining time:':'الوقت المتبقي التقديري:', 'Add one hour':'إضافة ساعة واحدة', 'Sign in to Discord Web':'تسجيل الدخول إلى Discord Web', 'Sign in with Discord to use this feature.':'سجّل الدخول إلى Discord لاستخدام هذه الميزة.', 'Continue with Discord':'المتابعة باستخدام Discord',
+      'Game Badges':'شارات الألعاب', 'Member':'الأعضاء', 'Users':'المستخدمون', 'Streaming Hours':'ساعات البث', 'In Development':'قيد التطوير', 'Starter':'مبتدئ البث', 'Rising':'صاعد', 'Established':'راسخ', 'Partner':'شريك', 'Star':'نجم', 'Estimated remaining time:':'الوقت المتبقي التقديري:', 'Add one hour':'إضافة ساعة واحدة', 'Sign in to Discord Web':'تسجيل الدخول إلى Discord Web', 'Sign in with Discord to use this feature.':'سجّل الدخول إلى Discord لاستخدام هذه الميزة.', 'Continue with Discord':'المتابعة باستخدام Discord',
       'Before selecting badges, you need to sign in to Discord Web. A separate window will open for login.':'سجّل الدخول إلى Discord Web قبل اختيار الشارات. ستُفتح نافذة منفصلة لتسجيل الدخول.',
       'Login to Discord Web':'تسجيل الدخول إلى Discord Web', 'After login completes, the badge selection will appear here.':'بعد اكتمال تسجيل الدخول، ستظهر خيارات الشارات هنا.',
       'Selection summary':'ملخص الاختيار', 'Game Variety':'تنوع الألعاب',
-      'games':'ألعاب', 'Custom':'مخصص', 'Games (1–100)':'الألعاب (1–100)', 'Hours (1–5000)':'الساعات (1–5000)', 'Completed':'مكتملة', 'Value already completed':'هذه القيمة مكتملة بالفعل.', 'Badge scan is still running. Try again.':'لا يزال فحص الشارات جاريًا. حاول مرة أخرى.', 'Estimated duration:':'المدة التقديرية:', 'Enter a valid whole number within the allowed maximum.':'أدخل عددًا صحيحًا ضمن الحد الأقصى المسموح.', 'Previous':'السابق', 'Next':'التالي', 'Game Time':'وقت اللعب', 'hrs':'ساعات', 'None':'لا يوجد',
+      'games':'ألعاب', 'Custom':'مخصص', 'Games':'عدد الألعاب', 'Hours':'الساعات', 'Games (1–100)':'الألعاب (1–100)', 'Hours (1–5000)':'الساعات (1–5000)', 'Completed':'مكتملة', 'Badge scan is still running. Try again.':'لا يزال فحص الشارات جاريًا. حاول مرة أخرى.', 'Estimated duration:':'المدة التقديرية:', 'Enter a valid positive whole number.':'أدخل عددًا صحيحًا موجبًا.', 'Previous':'السابق', 'Next':'التالي', 'Game Time':'وقت اللعب', 'hrs':'ساعات', 'None':'لا يوجد',
       'Adventurer':'مغامر', 'Voyager':'رحّالة', 'Maverick':'مستكشف', 'Polymath':'متعدد المواهب', 'Universalist':'شامل', 'Master':'خبير',
       'Expert':'محترف', 'Veteran':'مخضرم', 'Elite':'نخبة', 'Legend':'أسطورة', 'Mythic':'خرافي', 'Initiate':'مبتدئ', 'Novice':'ناشئ',
       'Regular':'منتظم', 'Adept':'ماهر', 'Proficient':'متقن', 'Devoted':'مخلص', 'Seasoned':'متمرس', 'Ironclad':'صلب',
@@ -573,14 +573,10 @@
           tile.removeAttribute('title');
         }
       });
-      if (badgeSelection[section] && Number(badgeSelection[section].value) <= earned) {
-        badgeSelection[section] = null;
-        group.querySelectorAll('.badge-tile.selected').forEach(tile => tile.classList.remove('selected'));
-      }
       const input = $(`${section}-custom-input`);
       const add = group.querySelector('[data-custom-add]');
       if (input) input.disabled = false;
-      if (add && input) add.disabled = earned >= Number(input.max);
+      if (add) add.disabled = false;
     });
 
     const house = String(data.hypesquad || '');
@@ -613,19 +609,13 @@
     if (!group || !input || badgeRunning) return;
     const value = Number(input.value);
     const minimum = Number(input.min);
-    const maximum = Number(input.max);
-    if (!Number.isInteger(value) || value < minimum || value > maximum) {
-      showBadgeInlineError('Enter a valid whole number within the allowed maximum.');
+    if (!Number.isSafeInteger(value) || value < minimum) {
+      showBadgeInlineError('Enter a valid positive whole number.');
       input.focus();
       return;
     }
     if (!badgeScanData?.ok) {
       showBadgeInlineError('Badge scan is still running. Try again.');
-      input.focus();
-      return;
-    }
-    if (value <= earnedBadgeValue(section)) {
-      showBadgeInlineError('Value already completed');
       input.focus();
       return;
     }
@@ -677,7 +667,7 @@
     });
     document.querySelector('[data-time-increment]')?.addEventListener('click', () => {
       const input = $('time-custom-input');
-      if (input) input.value = String(Math.min(Number(input.max) || 5000, (Number(input.value) || 0) + 1));
+      if (input) input.value = String((Number(input.value) || 0) + 1);
     });
     document.querySelectorAll('.badge-custom-input').forEach(input => input.addEventListener('keydown', event => {
       if (event.key === 'Enter') {

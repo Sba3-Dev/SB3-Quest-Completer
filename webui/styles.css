@@ -623,3 +623,17 @@ html[data-lang="ar"] .badge-nav-right { right: auto; left: 2px; }
 .badge-receipt-time { display: flex; justify-content: space-between; gap: 12px; padding-inline-start: 12px; color: var(--muted); font-size: 10px; }
 .badge-receipt-time strong { color: var(--dim); font-variant-numeric: tabular-nums; }
 .badge-receipt-total { margin-top: 5px; padding-top: 7px; border-top: 1px solid var(--line); font-weight: 700; }
+
+
+/* Theme-colored users glyph replaces the old member label. */
+.settings-user-count { align-items: center; gap: 7px; color: var(--accent-2); }
+.settings-user-icon { width: 18px; height: 18px; flex: 0 0 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 5px rgba(var(--accent-rgb), .25)); }
+.settings-user-count b { color: var(--text); }
+.badge-group-development { opacity: .62; }
+.badge-development-tag { margin-left: auto; padding: 3px 8px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent-2); background: rgba(var(--accent-rgb), .1); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.badge-group-development .badge-group-number { background: var(--muted); }
+.badge-group-development .badge-tile:disabled { cursor: not-allowed; filter: grayscale(.65); }
+.badge-group-development .badge-tile:disabled:hover { transform: none; border-color: transparent; background: var(--input); }
+.badge-group-development .stream-badge-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.badge-group-development .badge-icon { opacity: .8; }
+@media (max-width: 560px) { .badge-group-development .stream-badge-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

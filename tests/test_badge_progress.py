@@ -94,12 +94,13 @@ class BadgeProgressTests(unittest.TestCase):
         self.assertEqual(len(sent_events), 2)
         self.assertEqual(progress, [(1, 4), (2, 4)])
 
-    def test_custom_badge_values_are_bounded_whole_numbers(self):
+    def test_custom_badge_values_accept_positive_whole_numbers_beyond_preset_ranges(self):
         normalized = _normalize_badge_sections([
             {"type": "variety", "value": "1"},
             {"type": "variety", "value": "100"},
             {"type": "time", "value": "5000"},
             {"type": "variety", "value": "101"},
+            {"type": "time", "value": "6000"},
             {"type": "time", "value": "0"},
             {"type": "time", "value": "2.5"},
         ])
@@ -108,6 +109,8 @@ class BadgeProgressTests(unittest.TestCase):
             {"type": "variety", "value": 1},
             {"type": "variety", "value": 100},
             {"type": "time", "value": 5000},
+            {"type": "variety", "value": 101},
+            {"type": "time", "value": 6000},
         ])
 
 

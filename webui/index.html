@@ -44,7 +44,7 @@
       <aside class="queue-column"><div class="queue-heading"><div><h2>Quest queue</h2><span id="queue-count">0 selected</span></div><button id="stop-all" class="danger-button" type="button" hidden>Stop all</button></div><div id="queue-list" class="queue-list" aria-live="polite"></div><footer class="status-card"><div class="status-line"><i class="pulse"></i><span id="status-text">Ready</span></div><span id="version-text">v1.0.4</span></footer></aside>
     </div>
   </div>
-  <div id="settings-modal" class="modal-backdrop" hidden><div class="settings-modal"><button id="close-settings" class="modal-close">×</button><div class="settings-title-row"><h2>Settings</h2><span id="settings-user-count" class="settings-user-count" title="Unique signed-in accounts" aria-label="Unique signed-in accounts"><b id="settings-user-count-value">--</b><span>Member</span></span></div><p class="settings-note" data-i18n="settings_note">Customize the app color and check for updates.</p><section class="settings-section"><h3 data-i18n="language">Language</h3><div class="language-grid"><button class="language-choice" data-lang="en"><span>English</span></button><button class="language-choice" data-lang="ar"><span>العربية</span></button></div></section><section class="settings-section"><h3 data-i18n="updates">Updates</h3><button id="check-updates" class="secondary-button settings-wide" data-i18n="check_updates">Check for updates</button><span id="settings-update-status" class="settings-status"></span></section><section class="settings-section"><h3 data-i18n="app_color">App color</h3><div class="theme-grid"><button class="theme-choice" data-theme="white"><i></i><span>White</span></button><button class="theme-choice" data-theme="black"><i></i><span>Classic black</span></button><button class="theme-choice" data-theme="midnight"><i></i><span>Midnight blue</span></button><button class="theme-choice" data-theme="graphite"><i></i><span>Graphite</span></button><button class="theme-choice" data-theme="silver"><i></i><span>Calm silver</span></button><button class="theme-choice" data-theme="red"><i></i><span>Black and red</span></button><button class="theme-choice" data-theme="purple"><i></i><span>Soft purple</span></button><button class="theme-choice" data-theme="turquoise"><i></i><span>Calm turquoise</span></button></div></section></div></div>
+  <div id="settings-modal" class="modal-backdrop" hidden><div class="settings-modal"><button id="close-settings" class="modal-close">×</button><div class="settings-title-row"><h2>Settings</h2><span id="settings-user-count" class="settings-user-count" title="Unique signed-in accounts" aria-label="Unique signed-in accounts"><b id="settings-user-count-value">--</b><svg class="settings-user-icon" viewBox="0 0 24 24" role="img" aria-label="Users"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="7.5" r="3.5"/><path d="M17 4.2a3.5 3.5 0 0 1 0 6.6M20 20v-1.5a3.5 3.5 0 0 0-2.8-3.4"/></svg></span></div><p class="settings-note" data-i18n="settings_note">Customize the app color and check for updates.</p><section class="settings-section"><h3 data-i18n="language">Language</h3><div class="language-grid"><button class="language-choice" data-lang="en"><span>English</span></button><button class="language-choice" data-lang="ar"><span>العربية</span></button></div></section><section class="settings-section"><h3 data-i18n="updates">Updates</h3><button id="check-updates" class="secondary-button settings-wide" data-i18n="check_updates">Check for updates</button><span id="settings-update-status" class="settings-status"></span></section><section class="settings-section"><h3 data-i18n="app_color">App color</h3><div class="theme-grid"><button class="theme-choice" data-theme="white"><i></i><span>White</span></button><button class="theme-choice" data-theme="black"><i></i><span>Classic black</span></button><button class="theme-choice" data-theme="midnight"><i></i><span>Midnight blue</span></button><button class="theme-choice" data-theme="graphite"><i></i><span>Graphite</span></button><button class="theme-choice" data-theme="silver"><i></i><span>Calm silver</span></button><button class="theme-choice" data-theme="red"><i></i><span>Black and red</span></button><button class="theme-choice" data-theme="purple"><i></i><span>Soft purple</span></button><button class="theme-choice" data-theme="turquoise"><i></i><span>Calm turquoise</span></button></div></section></div></div>
   <div id="support-modal" class="modal-backdrop" hidden><div class="support-modal"><button id="close-support" class="modal-close">×</button><img src="logo.ico" alt="SB3" class="support-logo"><h2>SB3 Support Server</h2><p data-i18n="support_desc">Join the official Discord server for help, updates and community support.</p><button id="join-support" class="primary-button">Join Discord server</button><span class="support-link">discord.gg/WcknYK29Hq</span></div></div>
 
   <div id="badges-modal" class="modal-backdrop" hidden>
@@ -85,7 +85,7 @@
             <button type="button" class="badge-custom-tag" data-custom-section="variety" aria-expanded="false" aria-controls="variety-custom-panel">Custom</button>
           </div>
           <div class="badge-custom-panel" id="variety-custom-panel" hidden>
-            <input id="variety-custom-input" class="badge-custom-input" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="Games (1–100)" aria-label="Games (1–100)">
+            <input id="variety-custom-input" class="badge-custom-input" type="number" min="1" step="1" inputmode="numeric" placeholder="Games" aria-label="Games">
             <button type="button" class="badge-custom-add" data-custom-add="variety">Add</button>
           </div>
           <div class="badge-row-wrapper">
@@ -116,7 +116,7 @@
             <button type="button" class="badge-custom-tag" data-custom-section="time" aria-expanded="false" aria-controls="time-custom-panel">Custom</button>
           </div>
           <div class="badge-custom-panel" id="time-custom-panel" hidden>
-            <input id="time-custom-input" class="badge-custom-input" type="number" min="1" max="5000" step="1" value="1" inputmode="numeric" placeholder="Hours (1–5000)" aria-label="Hours (1–5000)">
+            <input id="time-custom-input" class="badge-custom-input" type="number" min="1" step="1" value="1" inputmode="numeric" placeholder="Hours" aria-label="Hours">
             <button type="button" class="badge-time-increment" data-time-increment aria-label="Add one hour">+</button>
             <button type="button" class="badge-custom-add" data-custom-add="time">Add</button>
           </div>
@@ -138,10 +138,28 @@
           </div>
         </div>
 
-        <!-- Section 3: HypeSquad -->
-        <div class="badge-group" data-section="hypesquad">
+        <!-- Section 3: Streaming Hours (coming soon) -->
+        <div class="badge-group badge-group-development" data-section="streaming" aria-disabled="true">
           <div class="badge-group-header">
             <span class="badge-group-number">3</span>
+            <span class="badge-group-name">Streaming Hours</span>
+            <span class="badge-development-tag">In Development</span>
+          </div>
+          <div class="badge-row-wrapper">
+            <div class="badge-row badge-row-3 stream-badge-row">
+              <button type="button" class="badge-tile" disabled><img class="badge-icon" src="assets/badges/stream-hours/stream-1.svg" alt="" aria-hidden="true"><span class="badge-name">Starter</span><span class="badge-req">1 hr</span></button>
+              <button type="button" class="badge-tile" disabled><img class="badge-icon" src="assets/badges/stream-hours/stream-10.svg" alt="" aria-hidden="true"><span class="badge-name">Rising</span><span class="badge-req">10 hrs</span></button>
+              <button type="button" class="badge-tile" disabled><img class="badge-icon" src="assets/badges/stream-hours/stream-50.svg" alt="" aria-hidden="true"><span class="badge-name">Established</span><span class="badge-req">50 hrs</span></button>
+              <button type="button" class="badge-tile" disabled><img class="badge-icon" src="assets/badges/stream-hours/stream-100.svg" alt="" aria-hidden="true"><span class="badge-name">Partner</span><span class="badge-req">100 hrs</span></button>
+              <button type="button" class="badge-tile" disabled><img class="badge-icon" src="assets/badges/stream-hours/stream-500.svg" alt="" aria-hidden="true"><span class="badge-name">Star</span><span class="badge-req">500 hrs</span></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 4: HypeSquad -->
+        <div class="badge-group" data-section="hypesquad">
+          <div class="badge-group-header">
+            <span class="badge-group-number">4</span>
             <span class="badge-group-name">HypeSquad</span>
             <span class="badge-group-meta" id="hypesquad-meta">None</span>
           </div>

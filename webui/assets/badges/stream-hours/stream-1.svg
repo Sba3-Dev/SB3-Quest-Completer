@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Starter stream badge">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#69d4c8"/><stop offset="1" stop-color="#238fca"/></linearGradient></defs>
+  <path d="M32 3 39 9 48 8 51 17 59 23 56 32 59 41 51 47 48 56 39 55 32 61 25 55 16 56 13 47 5 41 8 32 5 23 13 17 16 8 25 9Z" fill="url(#g)" stroke="#d9fffb" stroke-width="2"/>
+  <rect x="17" y="18" width="30" height="21" rx="5" fill="#0b2528" stroke="#e8fffc" stroke-width="2"/>
+  <path d="m28 23 10 5-10 6Z" fill="#e8fffc"/><path d="M24 45h16" stroke="#0b2528" stroke-width="3" stroke-linecap="round"/>
+  <text x="32" y="54" text-anchor="middle" font-family="Arial,sans-serif" font-size="9" font-weight="700" fill="#062024">1</text>
+</svg>

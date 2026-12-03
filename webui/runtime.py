@@ -57,8 +57,7 @@ def _normalize_badge_sections(raw_sections: Any) -> list[dict[str, Any]]:
                 amount = int(value.strip())
             else:
                 continue
-            minimum, maximum = (1, 100) if stype == "variety" else (1, 5000)
-            if minimum <= amount <= maximum:
+            if amount >= 1:
                 valid_sections.append({"type": stype, "value": amount})
         elif stype == "hypesquad" and value in ("Bravery", "Brilliance", "Balance"):
             valid_sections.append({"type": stype, "value": value})
