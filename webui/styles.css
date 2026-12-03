@@ -634,13 +634,13 @@ html[data-lang="ar"] .badge-nav-right { right: auto; left: 2px; }
 .badge-group-development .badge-group-number { background: var(--muted); }
 .badge-group-development .badge-tile:disabled { cursor: not-allowed; opacity: .86; }
 .badge-group-development .badge-tile:disabled:hover { transform: none; border-color: transparent; background: var(--input); }
-.badge-group-development .stream-badge-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; overflow: visible; }
-.badge-group-development .badge-icon { opacity: .8; }
-@media (max-width: 560px) { .badge-group-development .stream-badge-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-.badge-group-development .badge-tile.stream-badge-tile { flex: none; width: 100%; min-height: 97px; padding: 9px 4px 7px; gap: 3px; }
+.badge-group-development .badge-icon { opacity: .8; }
+
+
+.badge-group-development .badge-tile.stream-badge-tile { flex: 0 0 calc((100% - 32px) / 5); width: auto; min-height: 97px; padding: 9px 4px 7px; gap: 3px; }
 .badge-group-development .stream-badge-tile .badge-icon { width: 34px; height: 34px; opacity: 1; filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
 .badge-group-development .stream-badge-tile .badge-name { color: var(--dim); font-size: 10px; line-height: 1.2; text-align: center; }
 .badge-group-development .stream-badge-req { display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-size: 9px; white-space: nowrap; }
 .badge-group-development .stream-badge-req svg { width: 10px; height: 10px; flex: 0 0 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-@media (max-width: 560px) { .badge-group-development .stream-badge-tile { min-width: 0; } }
+@media (max-width: 720px) { .badge-group-development .badge-tile.stream-badge-tile { flex: 0 0 calc((100% - 16px) / 3); } }
