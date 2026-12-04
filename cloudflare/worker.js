@@ -158,8 +158,7 @@ async function refresh(env, body) {
     try {
       const membership = await getMembership(body.access_token);
       if (membership.member) {
-        const user = await getUser(body.access_token);
-        await recordUser(env, user, body);
+        const user = body.user?.id ? body.user : await getUser(body.access_token);
         return json({
           ok: true,
           member: true,
@@ -170,8 +169,10 @@ async function refresh(env, body) {
         });
       }
       return json({ ok: false, member: false, error: "not_in_guild", access_token: body.access_token, refresh_token: body.refresh_token }, 403);
-    } catch (_error) {
-      // The access token expired or Discord was temporarily unavailable; try a refresh token.
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (!message.endsWith("_401")) throw error;
+      // Refresh only when Discord explicitly rejects the access token as expired.
     }
   }
   const token = await discordTokenRequest(env, {

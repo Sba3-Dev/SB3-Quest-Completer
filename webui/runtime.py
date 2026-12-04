@@ -154,6 +154,9 @@ class WebRuntime:
         self.health_checked_at = 0.0
         self.health_busy = False
         self.startup_session_check_pending = True
+        self.update_manifest_checked_at = 0.0
+        self.auth_generation = 0
+        self.login_busy = False
         self.user_count_busy = False
         self.update_cancel_event = threading.Event()
         self.update_busy = False
@@ -305,51 +308,60 @@ class WebRuntime:
         except Exception as exc:
             return {"status": "error", "reason": str(exc)}
 
+    def _publish_health_state(self, state: dict[str, Any], auth_generation: int) -> dict[str, Any]:
+        with self.lock:
+            if auth_generation != self.auth_generation:
+                return dict(self.health_state)
+            self.health_state = state
+            return dict(state)
+
     def health_check(self, full_check: bool = True) -> dict[str, Any]:
         if not full_check:
             return self._update_only_check()
         with self.lock:
+            if self.login_busy:
+                return {"status": "hold", "reason": "login_in_progress"}
             if self.queue or self.active:
                 return {"status": "hold", "reason": "tasks_active"}
             now = time.monotonic()
-            if self.health_busy or now - self.health_checked_at < 15:
+            cache_seconds = 3 if self.health_state.get("status") == "membership" else 15
+            if self.health_busy or now - self.health_checked_at < cache_seconds:
                 return dict(self.health_state)
             self.health_busy = True
             self.health_checked_at = now
             startup_session_check = self.startup_session_check_pending
+            membership_gate_active = self.health_state.get("status") == "membership"
+            auth_generation = self.auth_generation
+            check_update_manifest = now - self.update_manifest_checked_at >= 60
+            if check_update_manifest:
+                self.update_manifest_checked_at = now
             self.startup_session_check_pending = False
         try:
-            if requests:
+            if requests and check_update_manifest:
                 try:
-                    r = requests.get(self.mina.UPDATE_MANIFEST_URL, headers=self.mina.HEADERS, timeout=(3, 8))
+                    r = requests.get(self.mina.UPDATE_MANIFEST_URL, headers=self.mina.HEADERS, timeout=(2, 4))
                     r.raise_for_status()
                     m = r.json()
                     latest = str(m.get("version") or "").strip()
                     installer = str(m.get("installer_url") or "").strip()
                     if latest and installer and _version_tuple(latest) > _version_tuple(self.mina.VERSION):
                         state = {"status": "update", "version": self.mina.VERSION, "latest": latest, "manifest": m}
-                        with self.lock:
-                            self.health_state = state
-                        return dict(state)
+                        return self._publish_health_state(state, auth_generation)
                 except Exception:
                     pass
             session = self.mina.load_discord_session()
             if not session.get("refresh_token"):
                 state = {"status": "login", "reason": "missing_session", "version": self.mina.VERSION}
-                with self.lock:
-                    self.health_state = state
-                return dict(state)
-            valid, reason = self.mina.check_saved_discord_session(force_refresh=startup_session_check)
+                return self._publish_health_state(state, auth_generation)
+            valid, reason = self.mina.check_saved_discord_session(force_refresh=False)
             if not valid:
                 status = "membership" if reason == "not_in_guild" else "login"
                 if reason == "network" and session.get("refresh_token"):
-                    status = "membership" if startup_session_check else "main"
+                    status = "membership" if startup_session_check or membership_gate_active else "main"
                 state = {"status": status, "reason": reason, "version": self.mina.VERSION}
             else:
                 state = {"status": "main", "reason": "ok", "version": self.mina.VERSION}
-            with self.lock:
-                self.health_state = state
-            return dict(state)
+            return self._publish_health_state(state, auth_generation)
         finally:
             with self.lock:
                 self.health_busy = False
@@ -384,7 +396,22 @@ class WebRuntime:
 
     # ---------- Auth ----------
     def open_login(self) -> None:
-        threading.Thread(target=self._login_worker, daemon=True, name="sb3-web-login").start()
+        with self.lock:
+            if self.login_busy:
+                return
+            self.login_busy = True
+            self.auth_generation += 1
+            generation = self.auth_generation
+            self.health_checked_at = 0.0
+            self.health_state = {"status": "login", "reason": "login_in_progress", "version": self.mina.VERSION}
+        try:
+            threading.Thread(target=self._login_worker, args=(generation,), daemon=True, name="sb3-web-login").start()
+        except Exception:
+            with self.lock:
+                if generation == self.auth_generation:
+                    self.login_busy = False
+            self._evaluate("window.sb3Web.setLoginBusy(false)")
+            self._notify("Discord login could not be completed")
 
     def refresh_user_count(self) -> None:
         with self.lock:
@@ -407,7 +434,12 @@ class WebRuntime:
 
         threading.Thread(target=worker, daemon=True, name="sb3-user-count").start()
 
-    def _login_worker(self) -> None:
+    def _login_worker(self, generation: int | None = None) -> None:
+        if generation is None:
+            with self.lock:
+                self.auth_generation += 1
+                generation = self.auth_generation
+                self.login_busy = True
         try:
             old = self.mina.webview
             self.mina.webview = None
@@ -417,16 +449,42 @@ class WebRuntime:
                 self.mina.webview = old
             if valid:
                 with self.lock:
+                    if generation != self.auth_generation:
+                        return
                     self.health_state = {"status": "main", "reason": "ok", "version": self.mina.VERSION}
+                    self.health_checked_at = 0.0
                 self._evaluate("window.sb3Web.showScreen('main'); window.pywebview.api.bootstrap().then(window.sb3Web.bootstrap)")
                 self.refresh_library()
                 self.refresh_user_count()
             elif reason == "not_in_guild":
-                self._evaluate("window.sb3Web.showScreen('membership')")
+                with self.lock:
+                    if generation != self.auth_generation:
+                        return
+                    self.health_state = {"status": "membership", "reason": "not_in_guild", "version": self.mina.VERSION}
+                    self.health_checked_at = 0.0
+                self._evaluate("window.sb3Web.setHasSavedSession(true); window.sb3Web.showScreen('membership')")
             else:
+                with self.lock:
+                    if generation != self.auth_generation:
+                        return
+                    self.health_state = {"status": "login", "reason": reason, "version": self.mina.VERSION}
+                    self.health_checked_at = 0.0
                 self._notify("Discord login could not be completed")
         except Exception as exc:
+            with self.lock:
+                if generation == self.auth_generation:
+                    self.health_state = {"status": "login", "reason": "login_error", "version": self.mina.VERSION}
+                    self.health_checked_at = 0.0
             self._notify(f"Login failed: {exc}")
+        finally:
+            with self.lock:
+                if generation == self.auth_generation:
+                    self.login_busy = False
+                    reset_login_button = True
+                else:
+                    reset_login_button = False
+            if reset_login_button:
+                self._evaluate("window.sb3Web.setLoginBusy(false)")
 
     def open_support(self) -> None:
         webbrowser.open_new_tab(self.mina.SUPPORT_DISCORD_URL)
@@ -434,16 +492,18 @@ class WebRuntime:
     def refresh_membership(self) -> None:
         def w():
             try:
-                valid, _ = self.mina.check_saved_discord_session(force_refresh=False)
+                valid, reason = self.mina.check_saved_discord_session(force_refresh=False)
                 if valid:
                     with self.lock:
                         self.health_state = {"status": "main", "reason": "ok", "version": self.mina.VERSION}
                     self._evaluate("window.sb3Web.setMembershipBusy(false, 'Membership confirmed.'); window.sb3Web.showScreen('main'); window.pywebview.api.bootstrap().then(window.sb3Web.bootstrap)")
                     self.refresh_library()
                     self.refresh_user_count()
-                else:
+                elif reason == "not_in_guild":
                     self._evaluate("window.sb3Web.setMembershipBusy(false, 'Join the server first, then try again.')")
                     self._notify("You are not a member of the required server yet")
+                else:
+                    self._evaluate("window.sb3Web.setMembershipBusy(false, 'Could not check membership. Please try again.')")
             except Exception as exc:
                 self._evaluate("window.sb3Web.setMembershipBusy(false, 'Could not check membership. Please try again.')")
                 self._notify(f"Membership check failed: {exc}")
@@ -453,7 +513,10 @@ class WebRuntime:
         self.stop_all()
         self.mina.clear_discord_session()
         with self.lock:
+            self.auth_generation += 1
+            self.login_busy = False
             self.health_state = {"status": "login", "reason": "missing_session", "version": self.mina.VERSION}
+            self.health_checked_at = 0.0
         self._evaluate("window.sb3Web.showScreen('login')")
 
     # ---------- Update ----------

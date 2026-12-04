@@ -436,7 +436,7 @@ def clear_discord_session() -> None:
 def worker_json_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
     if not requests:
         raise RuntimeError("Requests is not installed")
-    response = requests.post(f"{DISCORD_AUTH_WORKER_URL}{endpoint}", json=payload, timeout=(5, 20))
+    response = requests.post(f"{DISCORD_AUTH_WORKER_URL}{endpoint}", json=payload, timeout=(3, 12))
     if response.status_code in (408, 429) or response.status_code >= 500:
         response.raise_for_status()
     try:

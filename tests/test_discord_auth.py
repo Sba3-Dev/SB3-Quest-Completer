@@ -2,7 +2,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import mina
 from webui.runtime import WebRuntime
@@ -29,6 +29,9 @@ class DiscordAuthPersistenceTests(unittest.TestCase):
         runtime.health_checked_at = 0.0
         runtime.health_busy = False
         runtime.startup_session_check_pending = True
+        runtime.update_manifest_checked_at = 0.0
+        runtime.auth_generation = 0
+        runtime.login_busy = False
         return runtime
 
     def test_atomic_session_save_returns_success_and_round_trips(self):
@@ -76,7 +79,7 @@ class DiscordAuthPersistenceTests(unittest.TestCase):
 
         self.assertEqual(result["status"], "membership")
         self.assertEqual(result["reason"], "not_in_guild")
-        check.assert_called_once_with(force_refresh=True)
+        check.assert_called_once_with(force_refresh=False)
 
     def test_webui_startup_does_not_bypass_membership_gate_when_check_has_network_error(self):
         runtime = self._bare_web_runtime()
@@ -87,7 +90,55 @@ class DiscordAuthPersistenceTests(unittest.TestCase):
 
         self.assertEqual(result["status"], "membership")
         self.assertEqual(result["reason"], "network")
-        check.assert_called_once_with(force_refresh=True)
+        check.assert_called_once_with(force_refresh=False)
+
+    def test_membership_gate_rechecks_after_short_cache_and_opens_tool_when_confirmed(self):
+        runtime = self._bare_web_runtime()
+        runtime.health_state = {"status": "membership", "version": mina.VERSION}
+        runtime.health_checked_at = 100.0
+        runtime.startup_session_check_pending = False
+        with patch("webui.runtime.requests", None), \
+             patch("webui.runtime.time.monotonic", return_value=104.0), \
+             patch.object(mina, "load_discord_session", return_value={"refresh_token": "refresh"}), \
+             patch.object(mina, "check_saved_discord_session", return_value=(True, "ok")) as check:
+            result = runtime.health_check()
+
+        self.assertEqual(result["status"], "main")
+        check.assert_called_once_with(force_refresh=False)
+
+    def test_membership_gate_stays_closed_when_recheck_has_network_error(self):
+        runtime = self._bare_web_runtime()
+        runtime.health_state = {"status": "membership", "version": mina.VERSION}
+        runtime.health_checked_at = 100.0
+        runtime.startup_session_check_pending = False
+        with patch("webui.runtime.requests", None), \
+             patch("webui.runtime.time.monotonic", return_value=104.0), \
+             patch.object(mina, "load_discord_session", return_value={"refresh_token": "refresh"}), \
+             patch.object(mina, "check_saved_discord_session", return_value=(False, "network")) as check:
+            result = runtime.health_check()
+
+        self.assertEqual(result["status"], "membership")
+        self.assertEqual(result["reason"], "network")
+        check.assert_called_once_with(force_refresh=False)
+
+    def test_first_login_success_navigates_to_main_and_releases_login_state(self):
+        runtime = self._bare_web_runtime()
+        runtime.window = Mock()
+        runtime.closed = False
+        runtime.login_busy = True
+        runtime.auth_generation = 7
+        with patch.object(mina, "webview", None), \
+             patch.object(mina, "discord_login", return_value=(True, "ok")), \
+             patch.object(runtime, "refresh_library"), \
+             patch.object(runtime, "refresh_user_count"):
+            runtime._login_worker(7)
+
+        self.assertEqual(runtime.health_state["status"], "main")
+        self.assertFalse(runtime.login_busy)
+        self.assertEqual(runtime.health_checked_at, 0.0)
+        scripts = [call.args[0] for call in runtime.window.evaluate_js.call_args_list]
+        self.assertTrue(any("showScreen('main')" in script for script in scripts))
+        self.assertTrue(any("setLoginBusy(false)" in script for script in scripts))
 
     def test_discord_avatar_url_handles_animated_and_default_avatars(self):
         animated = WebRuntime._discord_avatar_url({"id": "123", "avatar": "a_hash"})

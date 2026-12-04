@@ -7,13 +7,14 @@
   const text = (v, f='') => String(v ?? f);
   const initials = n => text(n,'SB').trim().split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase() || 'SB';
   const TRANSLATIONS = {
-    en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:'Join the server, then return here to verify your membership.', settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.', badges_login_hint:'Sign in with Discord to use this feature.' },
+    en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:'Join the server. Membership will be checked automatically; use the button if needed.', settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.', badges_login_hint:'Sign in with Discord to use this feature.' },
     ar: {
-      login_desc:'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.', membership_desc:'انضم إلى الخادم، ثم عُد إلى هنا للتحقق من عضويتك.',
+      login_desc:'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.', membership_desc:'انضم إلى الخادم، وسيتم التحقق من عضويتك تلقائيًا. استخدم زر التحقق إذا واجهت مشكلة.',
       'Sign in with your Discord account to continue.':'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.',
       settings_note:'خصّص لون الأداة وتحقق من وجود تحديثات.', updates:'التحديثات', check_updates:'التحقق من التحديثات', app_color:'لون الأداة', language:'اللغة',
       support_desc:'انضم إلى خادم Discord الرسمي للحصول على المساعدة والتحديثات والدعم.',
-      'Join the server, then return here to verify your membership.':'انضم إلى الخادم، ثم عُد إلى هنا للتحقق من عضويتك.',
+      'Join the server. Membership will be checked automatically; use the button if needed.':'انضم إلى الخادم، وسيتم التحقق من عضويتك تلقائيًا. استخدم زر التحقق إذا واجهت مشكلة.',
+      'Back to sign in':'العودة إلى تسجيل الدخول',
       'Customize the app color and check for updates.':'خصّص لون التطبيق وتحقق من وجود تحديثات.', 'Updates':'التحديثات',
       'Check for updates':'التحقق من التحديثات', 'App color':'لون التطبيق', 'Language':'اللغة',
       'Join the official Discord server for help, updates and community support.':'انضم إلى خادم Discord الرسمي للحصول على المساعدة والتحديثات والدعم.',
@@ -259,6 +260,17 @@
     if (status && message) status.textContent = translated(message);
   }
 
+  function setLoginBusy(busy) {
+    const button = $('login-button');
+    if (button) button.disabled = Boolean(busy);
+    const status = $('auth-status');
+    if (status) status.textContent = busy ? translated('Starting sign-in…') : '';
+  }
+
+  function setHasSavedSession(value) {
+    state.hasSavedSession = Boolean(value);
+  }
+
   function setAvatar(url, user = {}) {
     state.user = user; state.avatar = url || '';
     const img = $('account-avatar'), mi = $('menu-avatar'), fb = $('account-initials'), menuFb = $('menu-initials');
@@ -404,7 +416,8 @@
   }
 
   let healthInFlight = false;
-  const AUTH_CHECK_TIMEOUT_MS = 45000;
+  let healthRequestGeneration = 0;
+  const AUTH_CHECK_TIMEOUT_MS = 20000;
   const STARTUP_SPLASH_MS = 2500;
   const startupStartedAt = performance.now();
   let bootstrapReady = false;
@@ -429,7 +442,7 @@
     if (r.status === 'timeout') {
       const firstCheckTimedOut = !startupHealthResolved;
       startupHealthResolved = true;
-      if (firstCheckTimedOut && state.hasSavedSession) {
+      if (state.hasSavedSession && (firstCheckTimedOut || state.screen === 'membership')) {
         showScreen('membership');
         $('membership-status').textContent = translated('Could not check membership. Please try again.');
       } else {
@@ -441,11 +454,12 @@
     if (r.latest) $('new-version').textContent = `v${r.latest}`;
     if (r.status === 'update') showScreen('update');
     else if (r.status === 'membership') {
+      state.hasSavedSession = true;
       showScreen('membership');
       if (r.reason === 'network') $('membership-status').textContent = translated('Could not check membership. Please try again.');
     }
-    else if (r.status === 'login') showScreen('login');
-    else if (r.status === 'main') showScreen('main');
+    else if (r.status === 'login') { state.hasSavedSession = false; setLoginBusy(false); showScreen('login'); }
+    else if (r.status === 'main') { state.hasSavedSession = true; setLoginBusy(false); showScreen('main'); }
   }
   function releaseStartupWithHealth() {
     if (startupReleased || !startupMinDurationElapsed || !pendingHealth) return;
@@ -467,13 +481,14 @@
     const b = api();
     if (!b?.health_check || healthInFlight || !['splash','login','membership','main','update'].includes(state.screen)) return;
     healthInFlight = true;
+    const requestGeneration = ++healthRequestGeneration;
     let timeoutId;
     try {
       const result = await Promise.race([
         b.health_check(true),
         new Promise(resolve => { timeoutId = setTimeout(() => resolve({ status: 'timeout' }), AUTH_CHECK_TIMEOUT_MS); }),
       ]);
-      applyHealth(result);
+      if (requestGeneration === healthRequestGeneration) applyHealth(result);
     }
     catch (e) { console.warn('Health check failed:', e); }
     finally {
@@ -1284,12 +1299,25 @@
   $('badges-action-btn').addEventListener('click', onBadgeActionClick);
   $('badge-confirm-back').addEventListener('click', cancelBadgeConfirmation);
   $('badge-confirm-submit').addEventListener('click', () => startBadgeCompletion(badgeConfirmationSelection));
-  $('logout-button').onclick = () => { $('logout-modal').hidden = false; };
   $('confirm-logout').onclick = () => { $('logout-modal').hidden = true; api()?.logout?.(); showScreen('login'); };
   $('cancel-logout').onclick = () => { $('logout-modal').hidden = true; };
   $('logout-modal').addEventListener('click', e => { if (e.target.id === 'logout-modal') $('logout-modal').hidden = true; });
-  $('login-button').onclick = () => api()?.open_login?.() || toast('Opening Discord login');
+  $('login-button').onclick = () => {
+    healthRequestGeneration += 1;
+    const bridge = api();
+    if (!bridge?.open_login) { toast('Bridge not ready.'); return; }
+    setLoginBusy(true);
+    try { bridge.open_login(); }
+    catch (e) { setLoginBusy(false); toast(e?.message || 'Login failed:'); }
+  };
   $('join-button').onclick = () => api()?.open_support?.() || toast('Opening support server');
+  $('back-to-login-button').onclick = () => {
+    healthRequestGeneration += 1;
+    state.hasSavedSession = false;
+    $('membership-status').textContent = '';
+    showScreen('login');
+    api()?.logout?.();
+  };
   $('refresh-membership').onclick = async () => {
     const bridge = api();
     if (!bridge?.refresh_membership) { toast('Bridge not ready.'); return; }
@@ -1337,6 +1365,8 @@
     showScreen,
     onBadgeLoginResult,
     setMembershipBusy,
+    setLoginBusy,
+    setHasSavedSession,
     setUserCount,
   };
 
