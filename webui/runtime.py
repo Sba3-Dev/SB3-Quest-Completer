@@ -153,6 +153,7 @@ class WebRuntime:
         self.health_state = {"status": "splash", "version": self.mina.VERSION}
         self.health_checked_at = 0.0
         self.health_busy = False
+        self.startup_session_check_pending = True
         self.user_count_busy = False
         self.update_cancel_event = threading.Event()
         self.update_busy = False
@@ -315,6 +316,8 @@ class WebRuntime:
                 return dict(self.health_state)
             self.health_busy = True
             self.health_checked_at = now
+            startup_session_check = self.startup_session_check_pending
+            self.startup_session_check_pending = False
         try:
             if requests:
                 try:
@@ -336,11 +339,11 @@ class WebRuntime:
                 with self.lock:
                     self.health_state = state
                 return dict(state)
-            valid, reason = self.mina.check_saved_discord_session(force_refresh=False)
+            valid, reason = self.mina.check_saved_discord_session(force_refresh=startup_session_check)
             if not valid:
                 status = "membership" if reason == "not_in_guild" else "login"
                 if reason == "network" and session.get("refresh_token"):
-                    status = "main"
+                    status = "membership" if startup_session_check else "main"
                 state = {"status": status, "reason": reason, "version": self.mina.VERSION}
             else:
                 state = {"status": "main", "reason": "ok", "version": self.mina.VERSION}

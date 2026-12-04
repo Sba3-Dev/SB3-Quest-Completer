@@ -473,6 +473,7 @@ body.badge-login-active .loader-ring { animation-duration: 3s !important; }
   flex: 1;
   margin: 0 !important;
   max-width: none !important;
+  min-height: 42px;
 }
 .icon-button {
   width: 42px;
@@ -497,8 +498,10 @@ body.badge-login-active .loader-ring { animation-duration: 3s !important; }
   transform: rotate(180deg);
 }
 .danger-button-membership {
+  width: 100%;
   max-width: 280px !important;
-  margin: 8px auto 0 !important;
+  min-height: 42px;
+  margin: 4px auto 0 !important;
   color: #ff8a95 !important;
   border-color: rgba(181, 42, 60, 0.5) !important;
   background: rgba(181, 42, 60, 0.12) !important;
@@ -553,7 +556,8 @@ html, body { direction: ltr; }
 .user-count-icon{display:inline-block;width:auto;height:auto;background:none;color:var(--accent-2);font-size:14px;line-height:1}
 .user-count-copy{display:flex;align-items:center;line-height:1;text-align:left}
 .user-count-copy b{color:var(--text);font-size:12px;font-variant-numeric:tabular-nums;font-weight:800;letter-spacing:.01em}
-.membership-status{min-height:16px;margin:9px auto 0;color:var(--muted);font-size:11px;line-height:1.4;text-align:center}
+.membership-status{min-height:0;margin:4px auto 0;color:var(--muted);font-size:11px;line-height:1.4;text-align:center}
+.membership-status:empty{display:none}
 .icon-button:disabled{cursor:wait;opacity:.65;transform:none!important}
 .icon-button.is-loading .refresh-glyph{display:block;animation:spin-refresh .75s linear infinite}
 @keyframes spin-refresh{to{transform:rotate(360deg)}}

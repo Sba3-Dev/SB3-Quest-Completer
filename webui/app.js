@@ -409,6 +409,8 @@
   const startupStartedAt = performance.now();
   let bootstrapReady = false;
   let startupReleased = false;
+  let startupMinDurationElapsed = false;
+  let startupHealthResolved = false;
   let startupReleaseTimer = null;
   let pendingHealth = null;
   function resetToLoginAfterTimeout() {
@@ -419,26 +421,46 @@
   }
   function applyHealth(r) {
     if (!r || r.status === 'hold' || r.status === 'splash') return;
-    if (state.screen === 'splash' && !startupReleased) { pendingHealth = r; return; }
-    if (r.status === 'timeout') { resetToLoginAfterTimeout(); return; }
+    if (state.screen === 'splash' && !startupReleased) {
+      pendingHealth = r;
+      if (startupMinDurationElapsed) releaseStartupWithHealth();
+      return;
+    }
+    if (r.status === 'timeout') {
+      const firstCheckTimedOut = !startupHealthResolved;
+      startupHealthResolved = true;
+      if (firstCheckTimedOut && state.hasSavedSession) {
+        showScreen('membership');
+        $('membership-status').textContent = translated('Could not check membership. Please try again.');
+      } else {
+        resetToLoginAfterTimeout();
+      }
+      return;
+    }
+    startupHealthResolved = true;
     if (r.latest) $('new-version').textContent = `v${r.latest}`;
     if (r.status === 'update') showScreen('update');
-    else if (r.status === 'membership') showScreen('membership');
+    else if (r.status === 'membership') {
+      showScreen('membership');
+      if (r.reason === 'network') $('membership-status').textContent = translated('Could not check membership. Please try again.');
+    }
     else if (r.status === 'login') showScreen('login');
     else if (r.status === 'main') showScreen('main');
   }
+  function releaseStartupWithHealth() {
+    if (startupReleased || !startupMinDurationElapsed || !pendingHealth) return;
+    startupReleased = true;
+    const result = pendingHealth;
+    pendingHealth = null;
+    applyHealth(result);
+  }
   function scheduleStartupRelease() {
-    if (!bootstrapReady || startupReleaseTimer) return;
+    if (!bootstrapReady || startupReleaseTimer || startupMinDurationElapsed) return;
     const delay = Math.max(0, STARTUP_SPLASH_MS - (performance.now() - startupStartedAt));
     startupReleaseTimer = setTimeout(() => {
-      startupReleased = true;
-      if (pendingHealth) {
-        const result = pendingHealth;
-        pendingHealth = null;
-        applyHealth(result);
-      } else {
-        showScreen(state.hasSavedSession ? 'main' : 'login');
-      }
+      startupReleaseTimer = null;
+      startupMinDurationElapsed = true;
+      releaseStartupWithHealth();
     }, delay);
   }
   async function healthTick() {
