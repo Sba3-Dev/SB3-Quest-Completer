@@ -486,6 +486,7 @@
   let badgeScanInProgress = false;
   let badgePlan = [];
   let badgePlanSeconds = 0;
+  let badgeOverallStartedAt = 0;
   let badgeOverallDeadline = 0;
   let badgeCountdownTicker = null;
   let badgeConfirmationSelection = null;
@@ -972,6 +973,7 @@
     badgeCountdownTicker = null;
     badgePlan = [];
     badgePlanSeconds = 0;
+    badgeOverallStartedAt = 0;
     badgeOverallDeadline = 0;
     const timer = $('badge-overall-timer');
     if (timer) timer.textContent = '--:--';
@@ -1010,6 +1012,36 @@
     ['variety', 'time', 'hypesquad'].forEach(updateBadgeMeta);
   }
 
+  function resetBadgeRunView() {
+    badgeConfirmationEstimateRequest += 1;
+    badgeConfirmationSelection = null;
+    badgeRunSnapshot = null;
+    badgeRunSummary = null;
+    clearBadgeCountdown();
+    const confirmation = $('badge-confirm-panel');
+    if (confirmation) confirmation.hidden = true;
+    const confirmationItems = $('badge-confirm-items');
+    if (confirmationItems) confirmationItems.replaceChildren();
+    const confirmationTotal = $('badge-confirm-total-time');
+    if (confirmationTotal) confirmationTotal.textContent = translated('Calculating…');
+    const selectPanel = $('badges-select-panel');
+    if (selectPanel) selectPanel.classList.remove('badge-confirming', 'badge-selection-locked');
+    $('badges-progress-area').hidden = true;
+    $('badge-results-area').hidden = true;
+    $('badges-action-btn').parentElement.hidden = false;
+    const sections = $('badge-progress-sections');
+    if (sections) sections.replaceChildren();
+    const bar = $('badge-overall-bar');
+    if (bar) { bar.max = 100; bar.value = 0; }
+    const percentage = $('badge-overall-percent');
+    if (percentage) percentage.textContent = `${formatBadgePercentage(0)}%`;
+    const status = $('badges-status');
+    if (status) status.hidden = false;
+    setBadgeButton('idle');
+    resetBadgeChoices();
+    updateBadgesStatus();
+  }
+
   window.updateBadgePlan = function(plan) {
     if (!Array.isArray(plan) || !plan.length) return;
     const area = $('badges-progress-area');
@@ -1017,6 +1049,7 @@
     clearBadgeCountdown();
     badgePlan = plan.slice();
     badgePlanSeconds = badgePlan.reduce((sum, item) => sum + Math.max(0, Number(item.estimated_seconds) || 0), 0);
+    if (!badgeOverallStartedAt) badgeOverallStartedAt = Date.now();
     badgeOverallDeadline = Date.now() + badgePlanSeconds * 1000;
     area.hidden = false;
     $('badge-results-area').hidden = false;
@@ -1040,23 +1073,20 @@
     if ($('badge-overall-label')) $('badge-overall-label').textContent = translated('Overall progress');
     if ($('badge-overall-eta-label')) $('badge-overall-eta-label').textContent = translated('Estimated time remaining');
     if (badgeCountdownTicker) clearInterval(badgeCountdownTicker);
-    badgeCountdownTicker = setInterval(refreshBadgeCountdown, 1000);
+    badgeCountdownTicker = setInterval(() => {
+      refreshBadgeCountdown();
+      updateBadgeOverallProgress();
+    }, 1000);
     renderBadgeProgressSections();
     updateBadgeOverallProgress();
     refreshBadgeCountdown();
   };
 
   function updateBadgeOverallProgress() {
-    const entries = badgeSelectionEntries(badgeRunSnapshot);
-    if (!entries.length) return 0;
-    const fractions = entries.map(item => {
-      const result = badgeRunSummary?.sections?.[item.type] || {};
-      const requested = Math.max(0, Number(result.requested ?? item.requested) || 0);
-      if (!requested) return 0;
-      const completed = Math.max(0, Math.min(requested, Number(result.completed) || 0));
-      return completed / requested;
-    });
-    const percentage = Math.max(0, Math.min(100, fractions.reduce((sum, value) => sum + value, 0) / fractions.length * 100));
+    const elapsedSeconds = badgeOverallStartedAt ? Math.max(0, (Date.now() - badgeOverallStartedAt) / 1000) : 0;
+    const percentage = badgePlanSeconds > 0
+      ? Math.max(0, Math.min(100, elapsedSeconds / badgePlanSeconds * 100))
+      : 0;
     const overallBar = $('badge-overall-bar');
     if (overallBar) { overallBar.max = 100; overallBar.value = percentage; }
     if ($('badge-overall-percent')) $('badge-overall-percent').textContent = `${formatBadgePercentage(percentage)}%`;
@@ -1077,6 +1107,7 @@
     $('badges-action-btn').parentElement.hidden = false;
     badgeConfirmationSelection = null;
     clearBadgeCountdown();
+    badgeOverallStartedAt = Date.now();
     badgeRunSnapshot = {
       variety: snapshot.variety ? { ...snapshot.variety } : null,
       time: snapshot.time ? { ...snapshot.time } : null,
@@ -1112,38 +1143,19 @@
           toast('Badge system started');
         }
       } else {
-        if (actionButton) actionButton.disabled = false;
-        clearBadgeCountdown();
-        setBadgeButton('idle');
-        $('badges-select-panel').classList.remove('badge-selection-locked');
-        badgeRunSummary.status = 'failed';
-        $('badges-progress-area').hidden = true;
-        $('badge-results-area').hidden = false;
-        renderBadgeProgressSections();
-        updateBadgeOverallProgress();
         const err = response?.error || 'unknown';
         if (err === 'not_authenticated') {
           badgeLoggedIn = false;
+          resetBadgeRunView();
           showBadgeInlineError('Session expired. Please login again.');
         } else {
+          resetBadgeRunView();
           showBadgeInlineError('Error: ' + err);
         }
-        resetBadgeChoices();
-        if (actionButton) actionButton.disabled = true;
       }
     }).catch(err => {
-      if (actionButton) actionButton.disabled = false;
-      clearBadgeCountdown();
-      setBadgeButton('idle');
-      $('badges-select-panel').classList.remove('badge-selection-locked');
-      badgeRunSummary.status = 'failed';
-      $('badges-progress-area').hidden = true;
-      $('badge-results-area').hidden = false;
-      renderBadgeProgressSections();
-      updateBadgeOverallProgress();
+      resetBadgeRunView();
       showBadgeInlineError('Error: ' + (err?.message || err));
-      resetBadgeChoices();
-      if (actionButton) actionButton.disabled = true;
     });
   }
 
@@ -1188,17 +1200,8 @@
   };
 
   window.showBadgeError = function(message) {
-    setBadgeButton('idle');
-    $('badges-select-panel').classList.remove('badge-selection-locked');
-    if (badgeRunSummary) badgeRunSummary.status = 'failed';
-    clearBadgeCountdown();
-    $('badges-progress-area').hidden = true;
-    $('badge-results-area').hidden = !badgeRunSnapshot;
-    renderBadgeProgressSections();
-    updateBadgeOverallProgress();
+    resetBadgeRunView();
     showBadgeInlineError('Error: ' + message);
-    resetBadgeChoices();
-    $('badges-action-btn').disabled = true;
   };
 
   window.badgeCompletionDone = function(summary) {
@@ -1215,25 +1218,15 @@
     badgeRunSummary.error = summary.error || null;
     setBadgeButton('idle');
     $('badges-select-panel').classList.remove('badge-selection-locked');
-    clearBadgeCountdown();
-    $('badges-progress-area').hidden = true;
-    $('badge-results-area').hidden = !badgeRunSnapshot;
-    const percent = updateBadgeOverallProgress();
-    const statusText = badgeRunSummary.status === 'success' && percent >= 100
-      ? 'All selected requests were accepted by Discord. Badge totals may update later.'
-      : badgeRunSummary.status === 'cancelled'
-        ? 'Request cancelled. Successfully submitted counts remain visible.'
-        : badgeRunSummary.status === 'failed'
-          ? 'Request stopped because of an error. Successfully submitted counts remain visible.'
-          : 'Some requests were not submitted. Review the completed and remaining counts below.';
-    const status = $('badges-status');
-    status.hidden = false;
-    status.classList.toggle('error', badgeRunSummary.status === 'failed');
-    status.textContent = translated(statusText);
-    resetBadgeChoices();
-    $('badges-action-btn').disabled = true;
-    renderBadgeProgressSections();
-    if (badgeRunSummary.status === 'success' && percent >= 100) toast('Badge requests submitted successfully');
+    const allSubmitted = badgeSelectionEntries(badgeRunSnapshot).length > 0
+      && badgeSelectionEntries(badgeRunSnapshot).every(item => {
+        const result = badgeRunSummary.sections[item.type] || {};
+        const requested = Math.max(0, Number(result.requested ?? item.requested) || 0);
+        return requested > 0 && Number(result.completed) >= requested;
+      });
+    const showSuccessToast = badgeRunSummary.status === 'success' && allSubmitted;
+    resetBadgeRunView();
+    if (showSuccessToast) toast('Badge requests submitted successfully');
   };
   // ========== [نهاية نظام الشارات] ==========
 
