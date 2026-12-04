@@ -311,64 +311,26 @@ html,body{background:var(--bg)}body:before,body:after{display:none}.app-shell{ba
 
 /* Progress area */
 .badges-progress-area {
-  margin: 14px 0 10px;
-  padding: 10px 12px;
+  margin: 0 0 14px;
+  padding: 13px 14px;
   background: var(--input);
   border: 1px solid var(--line);
   border-radius: 10px;
 }
-.badge-overall-row {
-  padding-bottom: 9px;
-  margin-bottom: 8px;
-  border-bottom: 1px solid var(--line);
-}
 .badge-overall-heading,
-.badge-overall-meta {
+.badge-overall-eta {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 .badge-overall-heading { font-size: 12px; font-weight: 700; }
-.badge-overall-heading strong { color: var(--accent-2); font-variant-numeric: tabular-nums; }
-.badge-overall-meta { color: var(--muted); font-size: 10px; }
-.badge-overall-meta span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.badges-progress-area .badge-overall-row progress {
+.badge-overall-heading strong { color: var(--accent-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+#badge-overall-bar {
   display: block;
   width: 100%;
-  height: 9px;
-  margin: 8px 0 6px;
-  flex: none;
-}
-.badges-progress-area .badge-progress-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 6px 0;
-}
-.badges-progress-area .badge-progress-row.active {
-  padding: 4px 6px;
-  border-radius: 7px;
-  background: rgba(var(--accent-2-rgb), .08);
-}
-.badges-progress-area .progress-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--muted);
-  min-width: 75px;
-}
-.badges-progress-area .badge-progress-row progress { min-width: 36px; }
-.badges-progress-area .badge-count {
-  min-width: 76px;
-  color: var(--muted);
-  font-size: 10px;
-  text-align: right;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.badges-progress-area progress {
-  flex: 1;
-  height: 7px;
+  height: 10px;
+  margin: 9px 0 8px;
   border-radius: 4px;
   appearance: none;
   -webkit-appearance: none;
@@ -381,6 +343,56 @@ html,body{background:var(--bg)}body:before,body:after{display:none}.app-shell{ba
   background: linear-gradient(90deg, var(--accent), var(--accent-2));
   border-radius: 4px;
 }
+.badge-overall-eta {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+}
+.badge-overall-eta strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.badge-progress-sections { display: grid; gap: 8px; padding-top: 9px; }
+.badge-result-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 12px;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.badge-result-title { color: var(--text); font-size: 11px; font-weight: 700; }
+.badge-result-choice { color: var(--muted); font-size: 10px; }
+.badge-result-count { grid-column: 2; grid-row: 1 / span 2; color: var(--success); font-size: 11px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.badge-result-remaining { grid-column: 1 / -1; color: var(--muted); font-size: 10px; }
+.badge-progress-note { margin: 9px 0 0; color: var(--muted); font-size: 9px; line-height: 1.45; }
+.badge-confirm-panel {
+  margin: 10px 0 12px;
+  padding: 14px;
+  border: 1px solid var(--accent-2);
+  border-radius: 11px;
+  background: linear-gradient(145deg, var(--card-hover), var(--panel));
+  box-shadow: 0 10px 30px rgba(var(--accent-rgb), .12);
+}
+.badge-confirm-panel h3 { margin: 0 0 5px; color: var(--text); font-size: 14px; }
+.badge-confirm-panel>p { margin: 0 0 10px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.badge-confirm-items { display: grid; gap: 6px; }
+.badge-confirm-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--input); font-size: 11px; }
+.badge-confirm-row span { color: var(--muted); }
+.badge-confirm-row strong { color: var(--text); text-align: right; }
+.badge-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.badge-confirm-actions button { width: auto; min-width: 120px; margin: 0; padding: 9px 12px; }
+.badge-confirm-actions .secondary-button {
+  font-size: 10px;
+}
+.badge-confirm-actions .primary-button { font-size: 10px; }
+.badge-confirming .badge-group { display: none; }
+.badge-selection-locked .badge-group { pointer-events: none; opacity: .6; }
+.badge-selection-locked .badge-custom-tag,
+.badge-selection-locked .badge-nav-arrow { pointer-events: none; }
 .badges-progress-area .badge-timer {
   font-size: 11px;
   color: var(--muted);
@@ -410,32 +422,6 @@ html,body{background:var(--bg)}body:before,body:after{display:none}.app-shell{ba
   line-height: 1.6;
 }
 .badges-status.error { color: #faa61a; }
-.badge-selection-receipt {
-  margin: 14px 0 2px;
-  padding: 10px 12px;
-  background: var(--input);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-}
-.badge-selection-receipt[hidden] { display: none; }
-.badge-receipt-heading {
-  display: block;
-  margin-bottom: 7px;
-  color: var(--dim);
-  font-size: 11px;
-  font-weight: 700;
-}
-.badge-receipt-items { display: flex; flex-direction: column; gap: 5px; }
-.badge-receipt-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 11px;
-}
-.badge-receipt-label { color: var(--muted); }
-.badge-receipt-value { color: var(--text); font-weight: 700; }
-
 .visually-hidden {
   position: absolute;
   width: 1px; height: 1px;

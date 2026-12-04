@@ -20,10 +20,22 @@ class BadgeProgressTests(unittest.TestCase):
         self.assertEqual(by_type["variety"]["target"], 100)
         self.assertEqual(by_type["variety"]["estimated_seconds"], 10.0)
         self.assertEqual(by_type["variety"]["batches"], 10)
-        self.assertEqual(by_type["time"]["target"], 5000)
-        self.assertEqual(by_type["time"]["estimated_seconds"], 178.6)
-        self.assertEqual(by_type["time"]["batches"], 179)
+        self.assertEqual(by_type["time"]["target"], 4200)
+        self.assertEqual(by_type["time"]["executable"], 4200)
+        self.assertEqual(by_type["time"]["estimated_seconds"], 150.0)
+        self.assertEqual(by_type["time"]["batches"], 150)
         self.assertEqual(BADGE_TIME_HOURS_PER_BATCH, 28)
+
+    def test_plan_separates_requested_amount_from_available_capacity(self):
+        plan = _badge_workload_plan(
+            [{"type": "variety", "value": 5000}, {"type": "time", "value": 5000}],
+            games_count=150,
+            playtime_games_count=2,
+        )
+        by_type = {item["type"]: item for item in plan}
+
+        self.assertEqual((by_type["variety"]["requested"], by_type["variety"]["executable"]), (5000, 100))
+        self.assertEqual((by_type["time"]["requested"], by_type["time"]["executable"]), (5000, 56))
 
     def test_variety_callback_counts_only_successful_posts(self):
         client = ScienceClient("offline-test")
@@ -41,6 +53,29 @@ class BadgeProgressTests(unittest.TestCase):
         self.assertEqual(count, 100)
         self.assertEqual(len(sent_events), 100)
         self.assertEqual(progress[-1], (100, 100))
+
+    def test_variety_progress_callback_excludes_failed_post(self):
+        client = ScienceClient("offline-test")
+        progress = []
+        posts = 0
+
+        def post_events(events):
+            nonlocal posts
+            posts += 1
+            if posts == 3:
+                raise RuntimeError("HTTP 500")
+            return 204
+
+        client.post_events = post_events
+        with self.assertRaisesRegex(RuntimeError, "HTTP 500"):
+            client.claim_variety_batched(
+                [{"id": str(i)} for i in range(5)],
+                max_games=5,
+                target_duration_seconds=0.0,
+                progress_callback=lambda current, total: progress.append((current, total)),
+            )
+
+        self.assertEqual(progress, [(1, 5), (2, 5)])
 
     def test_playtime_callback_reports_confirmed_hours(self):
         client = ScienceClient("offline-test")

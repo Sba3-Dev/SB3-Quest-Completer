@@ -18,6 +18,7 @@ BADGE_VARIETY_GAMES_PER_SECOND = 10.0
 BADGE_TIME_HOURS_PER_SECOND = 28.0
 BADGE_TIME_HOURS_PER_BATCH = 28
 BADGE_VARIETY_BATCH_SIZE = 10
+BADGE_VARIETY_MAX_GAMES = 100
 
 try:
     import requests
@@ -64,26 +65,33 @@ def _normalize_badge_sections(raw_sections: Any) -> list[dict[str, Any]]:
     return valid_sections
 
 
-def _badge_workload_plan(sections: list[dict[str, Any]], games_count: int) -> list[dict[str, Any]]:
+def _badge_workload_plan(
+    sections: list[dict[str, Any]], games_count: int, playtime_games_count: int | None = None
+) -> list[dict[str, Any]]:
     planned = []
+    playtime_games_count = games_count if playtime_games_count is None else max(0, playtime_games_count)
     for section in sections:
         stype = section["type"]
         value = section["value"]
         if stype == "hypesquad":
-            target, unit = 1, "badge"
+            requested, target, unit = 1, 1, "badge"
             batches, seconds = 1, 2.0
         elif stype == "variety":
-            target, unit = min(max(0, games_count), int(value)), "games"
+            requested = int(value)
+            target, unit = min(max(0, games_count), requested, BADGE_VARIETY_MAX_GAMES), "games"
             batches = max(1, (target + BADGE_VARIETY_BATCH_SIZE - 1) // BADGE_VARIETY_BATCH_SIZE)
             seconds = target / BADGE_VARIETY_GAMES_PER_SECOND
         else:
-            target, unit = max(0, int(value)), "hrs"
+            requested = max(0, int(value))
+            target, unit = min(requested, playtime_games_count * BADGE_TIME_HOURS_PER_BATCH), "hrs"
             batches = max(1, (target + BADGE_TIME_HOURS_PER_BATCH - 1) // BADGE_TIME_HOURS_PER_BATCH)
             seconds = target / BADGE_TIME_HOURS_PER_SECOND
         planned.append((seconds, {
             "type": stype,
             "value": value,
+            "requested": requested,
             "target": target,
+            "executable": target,
             "unit": unit,
             "batches": batches,
             "estimated_seconds": round(seconds, 1),
@@ -1006,35 +1014,90 @@ class WebRuntime:
             return {"ok": False, "error": "no_valid_sections"}
 
         with self.lock:
-            games_count = len(self.games)
-        plan = _badge_workload_plan(valid_sections, games_count)
-        ordered_sections = [{"type": item["type"], "value": item["value"]} for item in plan]
+            games = list(self.games)
+        used_game_ids = {str(item) for item in self._load_history().get("time_game_ids", [])}
+        eligible_game_ids = {
+            str(game.get("id") or game.get("application_id") or "")
+            for game in games
+            if str(game.get("id") or game.get("application_id") or "")
+            and str(game.get("id") or game.get("application_id") or "") not in used_game_ids
+        }
+        plan = _badge_workload_plan(valid_sections, len(games), len(eligible_game_ids))
         self._evaluate("window.updateBadgePlan(%s)" % self._json(plan))
         self.badge_stop_event.clear()
-        self.badge_thread = threading.Thread(target=self._run_badge_worker, args=(ordered_sections,), daemon=True, name="sb3-badge-worker")
+        self.badge_thread = threading.Thread(target=self._run_badge_worker, args=(plan,), daemon=True, name="sb3-badge-worker")
         self.badge_thread.start()
-        return {"ok": True, "sections": len(ordered_sections), "plan": plan}
+        return {"ok": True, "sections": len(plan), "plan": plan}
 
     def _run_badge_worker(self, sections: list[dict[str, Any]]) -> None:
+        results = {}
+        for section in sections:
+            requested = 1.0 if section["type"] == "hypesquad" else max(
+                0.0, float(section.get("requested", section.get("value", 0)) or 0)
+            )
+            results[section["type"]] = {
+                "type": section["type"],
+                "requested": int(requested) if requested.is_integer() else requested,
+                "completed": 0,
+                "remaining": int(requested) if requested.is_integer() else requested,
+                "executable": int(section.get("executable", section.get("target", requested)) or 0),
+                "unit": section.get("unit") or ("games" if section["type"] == "variety" else "hrs" if section["type"] == "time" else "badge"),
+                "state": "pending",
+            }
+
+        current_section = None
+        error = None
+
+        def report(stype: str, completed: float, eta_seconds: float, state: str = "running") -> None:
+            result = results[stype]
+            requested = float(result["requested"])
+            value = max(0.0, min(requested, float(completed)))
+            result["completed"] = int(value) if value.is_integer() else round(value, 1)
+            result["remaining"] = int(requested - value) if (requested - value).is_integer() else round(requested - value, 1)
+            result["state"] = state
+            self._send_badge_progress(
+                stype,
+                result["completed"],
+                result["requested"],
+                max(0.0, float(eta_seconds)),
+                result["unit"],
+                result["executable"],
+                state,
+            )
+
+        def finish() -> None:
+            all_complete = all(float(item["completed"]) >= float(item["requested"]) for item in results.values())
+            any_complete = any(float(item["completed"]) > 0 for item in results.values())
+            if all_complete:
+                status = "success"
+            elif self.badge_stop_event.is_set():
+                status = "cancelled"
+            elif error:
+                status = "partial" if any_complete else "failed"
+            else:
+                status = "partial"
+            for item in results.values():
+                if float(item["completed"]) >= float(item["requested"]):
+                    item["state"] = "complete"
+                elif status == "cancelled":
+                    item["state"] = "cancelled"
+                elif error and item["type"] == current_section:
+                    item["state"] = "failed"
+                elif item["state"] == "running":
+                    item["state"] = "partial"
+            self._send_badge_complete({"status": status, "sections": list(results.values()), "error": error})
+
         try:
             from science_client import ScienceClient
-        except ImportError as e:
-            self._send_badge_error(f"missing_module: {e}")
-            return
+            session = self._discord_web_session or {}
+            auth = (session.get("authorization") or "").strip()
+            cookie = (session.get("cookie") or "").strip()
+            if not auth:
+                error = "not_authenticated"
+                return
 
-        session = self._discord_web_session or {}
-        auth = (session.get("authorization") or "").strip()
-        cookie = (session.get("cookie") or "").strip()
-        if not auth:
-            self._send_badge_error("not_authenticated")
-            return
-
-        games = list(self.games or [])
-        if not games:
-            self._send_badge_error("no_games_loaded")
-            return
-
-        try:
+            with self.lock:
+                games = list(self.games or [])
             client = ScienceClient(auth, cookie=cookie)
             client.fetch_analytics_token()
 
@@ -1042,47 +1105,47 @@ class WebRuntime:
                 if self.badge_stop_event.is_set():
                     break
                 stype = section["type"]
-                svalue = section["value"]
-                print(f"[Badge] section={stype} value={svalue} games={len(games)}")
+                current_section = stype
+                result = results[stype]
+                requested = float(result["requested"])
+                executable = max(0, int(section.get("executable", section.get("target", requested)) or 0))
+                print(f"[Badge] section={stype} requested={requested} executable={executable} games={len(games)}")
 
                 if stype == "hypesquad":
-                    self._send_badge_progress("hypesquad", 0, 1, 2.0, "badge")
-                    try:
-                        client.set_hypesquad(svalue)
-                        print(f"[Badge] HypeSquad {svalue} OK")
-                    except Exception as e:
-                        print(f"[Badge] HypeSquad {svalue} FAIL: {e}")
-                        self._send_badge_error(f"hypesquad: {e}")
-                        return
-                    self._send_badge_progress("hypesquad", 1, 1, 0, "badge")
+                    report(stype, 0, 2.0)
+                    client.set_hypesquad(section["value"])
+                    report(stype, 1, 0, "complete")
 
                 elif stype == "variety":
-                    variety_games = games[:svalue]
-                    total_games = len(variety_games)
+                    variety_games = games[:executable]
                     section_started = time.monotonic()
 
                     def report_variety_progress(sent: int) -> None:
                         elapsed = max(0.0, time.monotonic() - section_started)
                         effective_elapsed = max(elapsed, sent / BADGE_VARIETY_GAMES_PER_SECOND)
                         rate = sent / effective_elapsed if effective_elapsed > 0 else BADGE_VARIETY_GAMES_PER_SECOND
-                        remaining = (total_games - sent) / max(rate, 0.001)
-                        self._send_badge_progress("variety", sent, total_games, remaining, "games")
+                        eta = (max(0, executable - sent) / max(rate, 0.001))
+                        state = "complete" if sent >= requested else "partial" if sent >= executable else "running"
+                        report(stype, sent, eta, state)
 
                     report_variety_progress(0)
-                    if not self.badge_stop_event.is_set():
-                        client.claim_variety_batched(
+                    if executable and not self.badge_stop_event.is_set():
+                        sent = client.claim_variety_batched(
                             variety_games,
-                            max_games=100,
-                            target_duration_seconds=total_games / BADGE_VARIETY_GAMES_PER_SECOND,
+                            max_games=BADGE_VARIETY_MAX_GAMES,
+                            target_duration_seconds=executable / BADGE_VARIETY_GAMES_PER_SECOND,
                             min_interval_seconds=0.0,
                             progress_callback=lambda current, _total: report_variety_progress(current),
                             stop_check=self.badge_stop_event.is_set,
                         )
-                    if not self.badge_stop_event.is_set():
-                        self._bump_history(variety=svalue)
+                        report_variety_progress(sent)
+                        if sent:
+                            self._bump_history(variety=sent)
+                    if not executable:
+                        result["state"] = "unavailable"
 
                 elif stype == "time":
-                    total_hours = float(svalue)
+                    total_hours = float(result["executable"])
                     history = self._load_history()
                     used_game_ids = {str(item) for item in history.get("time_game_ids", [])}
                     available_games = []
@@ -1098,11 +1161,12 @@ class WebRuntime:
                         elapsed = max(0.0, time.monotonic() - section_started)
                         effective_elapsed = max(elapsed, sent / BADGE_TIME_HOURS_PER_SECOND)
                         rate = sent / effective_elapsed if effective_elapsed > 0 else BADGE_TIME_HOURS_PER_SECOND
-                        remaining = (total_hours - sent) / max(rate, 0.001)
-                        self._send_badge_progress("time", sent, total_hours, remaining, "hrs")
+                        eta = max(0.0, total_hours - sent) / max(rate, 0.001)
+                        state = "complete" if sent >= requested else "partial" if sent >= total_hours else "running"
+                        report(stype, sent, eta, state)
 
                     report_time_progress(0.0)
-                    if not self.badge_stop_event.is_set():
+                    if total_hours > 0 and not self.badge_stop_event.is_set():
                         client.claim_playtime_batched(
                             available_games,
                             total_hours=total_hours,
@@ -1115,22 +1179,35 @@ class WebRuntime:
                             game_callback=lambda game_id, hours: self._bump_history(hours=int(hours), game_id=game_id),
                             stop_check=self.badge_stop_event.is_set,
                         )
+                    elif total_hours <= 0:
+                        result["state"] = "unavailable"
 
-            if not self.badge_stop_event.is_set():
-                self._send_badge_complete()
-        except Exception as e:
-            self._send_badge_error(str(e))
+        except Exception as exc:
+            error = str(exc)
+            if current_section and results[current_section]["state"] != "complete":
+                results[current_section]["state"] = "failed"
+            print(f"[Badge] worker failed: {error}")
+        finally:
+            finish()
 
-    def _send_badge_progress(self, section, current, total, remaining, unit="") -> None:
-        payload = self._json({"section": section, "sent": current, "total": total, "remaining": remaining, "unit": unit})
+    def _send_badge_progress(self, section, completed, requested, eta_seconds, unit="", executable=None, state="running") -> None:
+        payload = self._json({
+            "section": section,
+            "completed": completed,
+            "requested": requested,
+            "executable": requested if executable is None else executable,
+            "remaining": max(0, requested - completed),
+            "eta_seconds": eta_seconds,
+            "unit": unit,
+            "state": state,
+        })
         self._evaluate(f"window.updateBadgeProgress({payload})")
 
     def _send_badge_error(self, message: str) -> None:
-        safe = str(message).replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
-        self._evaluate(f"window.showBadgeError('{safe}')")
+        self._evaluate("window.showBadgeError(%s)" % self._json(str(message)))
 
-    def _send_badge_complete(self) -> None:
-        self._evaluate("window.badgeCompletionDone()")
+    def _send_badge_complete(self, summary: dict[str, Any] | None = None) -> None:
+        self._evaluate("window.badgeCompletionDone(%s)" % self._json(summary or {"status": "success", "sections": []}))
 
     def stop_badge_completion(self) -> None:
         self.badge_stop_event.set()

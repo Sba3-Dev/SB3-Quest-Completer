@@ -76,6 +76,13 @@
       </div>
 
       <div id="badges-select-panel" hidden>
+        <div id="badges-progress-area" class="badges-progress-area" hidden>
+          <div class="badge-overall-heading"><span id="badge-overall-label">Overall progress</span><strong id="badge-overall-percent">0%</strong></div>
+          <progress id="badge-overall-bar" value="0" max="100" aria-label="Overall progress"></progress>
+          <div class="badge-overall-eta"><span id="badge-overall-eta-label">Estimated time remaining</span><strong id="badge-overall-timer">--:--</strong></div>
+          <div id="badge-progress-sections" class="badge-progress-sections" aria-live="polite"></div>
+          <p class="badge-progress-note">Counts show requests accepted by Discord; badge totals may update later.</p>
+        </div>
         <!-- Section 1: Game Variety -->
         <div class="badge-group" data-section="variety">
           <div class="badge-group-header">
@@ -179,37 +186,15 @@
           </div>
         </div>
 
-        <!-- Progress bars (above the action button) -->
-        <div id="badges-progress-area" class="badges-progress-area" hidden>
-          <div class="badge-overall-row" id="badge-overall-row">
-            <div class="badge-overall-heading"><span id="badge-overall-label">Estimated remaining:</span><strong id="badge-overall-timer">--:--</strong></div>
-            <progress id="badge-overall-bar" value="0" max="100" aria-label="Overall progress"></progress>
-            <div class="badge-overall-meta"><span id="badge-overall-stage">Waiting</span><span id="badge-overall-batch"></span></div>
+        <section id="badge-confirm-panel" class="badge-confirm-panel" hidden aria-labelledby="badge-confirm-title">
+          <h3 id="badge-confirm-title">Confirm selected requests</h3>
+          <p>Review these choices before starting. No request is sent until you confirm.</p>
+          <div id="badge-confirm-items" class="badge-confirm-items"></div>
+          <div class="badge-confirm-actions">
+            <button id="badge-confirm-back" class="secondary-button" type="button">Back to edit</button>
+            <button id="badge-confirm-submit" class="primary-button" type="button">Confirm and start</button>
           </div>
-          <div class="badge-progress-row" id="variety-progress-row" hidden>
-            <span class="progress-label">Variety</span>
-            <progress id="variety-progress" value="0" max="100"></progress>
-            <span id="variety-count" class="badge-count">0 / 0 games</span>
-            <span id="variety-timer" class="badge-timer">0s</span>
-          </div>
-          <div class="badge-progress-row" id="time-progress-row" hidden>
-            <span class="progress-label">Time</span>
-            <progress id="time-progress" value="0" max="100"></progress>
-            <span id="time-count" class="badge-count">0 / 0 hrs</span>
-            <span id="time-timer" class="badge-timer">0s</span>
-          </div>
-          <div class="badge-progress-row" id="hypesquad-progress-row" hidden>
-            <span class="progress-label">HypeSquad</span>
-            <progress id="hypesquad-progress" value="0" max="100"></progress>
-            <span id="hypesquad-count" class="badge-count">0 / 1</span>
-            <span id="hypesquad-timer" class="badge-timer">0s</span>
-          </div>
-        </div>
-
-        <div id="badge-selection-receipt" class="badge-selection-receipt" hidden>
-          <strong class="badge-receipt-heading">Selection summary</strong>
-          <div id="badge-selection-items" class="badge-receipt-items"></div>
-        </div>
+        </section>
 
         <p id="badges-status" class="badges-status" role="status" aria-live="polite">Select at least one badge to start.</p>
 
