@@ -40,6 +40,7 @@
       'Unshakeable':'راسخ', 'Eternal':'أبدي', 'HypeSquad':'فريق الحماس', 'Bravery':'الشجاعة', 'Brilliance':'التألق', 'Balance':'التوازن',
       'Variety':'التنوع', 'Time':'الوقت', 'Estimated remaining:':'الوقت المتبقي التقديري:', 'Section':'القسم', 'Batch':'الدفعة', 'Waiting':'بانتظار البدء', 'badge':'شارة',
       'Overall progress':'التقدم الإجمالي', 'Select at least one badge to start.':'اختر شارة واحدة على الأقل للبدء.',
+      'Estimated duration:':'المدة التقديرية:', 'Total estimated time:':'إجمالي الوقت التقديري:', 'Calculating…':'جارٍ الحساب…', 'Unavailable':'غير متاح',
       'Estimated time remaining':'الوقت المتبقي التقديري', 'Successfully submitted:':'أُرسل بنجاح:', 'Remaining:':'المتبقي:',
       'Confirm selected requests':'تأكيد الطلبات المحددة', 'Review these choices before starting. No request is sent until you confirm.':'راجع هذه الاختيارات قبل البدء. لن يُرسل أي طلب حتى تؤكد.',
       'Back to edit':'العودة للتعديل', 'Confirm and start':'تأكيد وبدء',
@@ -488,6 +489,7 @@
   let badgeOverallDeadline = 0;
   let badgeCountdownTicker = null;
   let badgeConfirmationSelection = null;
+  let badgeConfirmationEstimateRequest = 0;
   let badgeRunSnapshot = null;
   let badgeRunSummary = null;
 
@@ -512,10 +514,18 @@
     return entries;
   }
 
-  function renderBadgeConfirmation() {
+  function badgeCompletionRequests(selection) {
+    return badgeSelectionEntries(selection).map(item => ({
+      type: item.type,
+      value: item.type === 'hypesquad' ? selection.hypesquad.value : parseInt(selection[item.type].value, 10),
+    }));
+  }
+
+  function renderBadgeConfirmation(plan = null, estimatePending = false) {
     const list = $('badge-confirm-items');
     if (!list) return;
     list.replaceChildren();
+    const estimates = new Map((Array.isArray(plan) ? plan : []).map(item => [item.type, Number(item.estimated_seconds) || 0]));
     badgeSelectionEntries(badgeConfirmationSelection).forEach(item => {
       const row = document.createElement('div');
       row.className = 'badge-confirm-row';
@@ -525,9 +535,20 @@
       value.textContent = item.type === 'hypesquad'
         ? translated(item.selected)
         : `${formatBadgeAmount(item.requested)} ${translated(item.unit)}`;
-      row.append(label, value);
+      const duration = document.createElement('small');
+      duration.className = 'badge-confirm-duration';
+      duration.textContent = `${translated('Estimated duration:')} ${plan ? formatBadgeDuration(estimates.get(item.type) || 0) : translated(estimatePending ? 'Calculating…' : 'Unavailable')}`;
+      row.append(label, value, duration);
       list.append(row);
     });
+    const total = $('badge-confirm-total-time');
+    if (total) {
+      total.textContent = plan
+        ? formatBadgeDuration(plan.reduce((sum, item) => sum + (Number(item.estimated_seconds) || 0), 0))
+        : translated(estimatePending ? 'Calculating…' : 'Unavailable');
+    }
+    const confirm = $('badge-confirm-submit');
+    if (confirm) confirm.disabled = estimatePending;
   }
 
   function renderBadgeProgressSections() {
@@ -578,16 +599,34 @@
     $('badges-status').hidden = true;
     $('badges-action-btn').parentElement.hidden = true;
     $('badges-progress-area').hidden = true;
-    renderBadgeConfirmation();
+    $('badge-results-area').hidden = true;
+    const requestId = ++badgeConfirmationEstimateRequest;
+    renderBadgeConfirmation(null, true);
+    const bridge = api();
+    if (!bridge?.estimate_badge_completion) {
+      renderBadgeConfirmation(null, false);
+      return;
+    }
+    Promise.resolve().then(() => bridge.estimate_badge_completion({ sections: badgeCompletionRequests(badgeConfirmationSelection) }))
+      .then(response => {
+        if (requestId !== badgeConfirmationEstimateRequest || !badgeConfirmationSelection) return;
+        renderBadgeConfirmation(response?.ok ? response.plan : null, false);
+      })
+      .catch(() => {
+        if (requestId === badgeConfirmationEstimateRequest && badgeConfirmationSelection) renderBadgeConfirmation(null, false);
+      });
   }
 
   function cancelBadgeConfirmation() {
+    badgeConfirmationEstimateRequest += 1;
     badgeConfirmationSelection = null;
     $('badge-confirm-panel').hidden = true;
     $('badges-select-panel').classList.remove('badge-confirming');
     $('badges-status').hidden = false;
     $('badges-action-btn').parentElement.hidden = false;
-    $('badges-progress-area').hidden = !badgeRunSummary;
+    $('badges-progress-area').hidden = true;
+    $('badge-results-area').hidden = !badgeRunSnapshot;
+    $('badge-confirm-submit').disabled = false;
     updateBadgesStatus();
   }
 
@@ -950,6 +989,27 @@
     return amount.toLocaleString(activeLocale === 'ar' ? 'ar' : 'en', { maximumFractionDigits: 1 });
   }
 
+  function formatBadgePercentage(value) {
+    return Math.max(0, Math.min(100, Number(value) || 0)).toLocaleString(activeLocale === 'ar' ? 'ar' : 'en', {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
+  }
+
+  function resetBadgeChoices() {
+    badgeSelection.variety = null;
+    badgeSelection.time = null;
+    badgeSelection.hypesquad = null;
+    document.querySelectorAll('.badge-tile.selected').forEach(tile => tile.classList.remove('selected'));
+    document.querySelectorAll('.badge-custom-panel').forEach(panel => { panel.hidden = true; });
+    document.querySelectorAll('[data-custom-section]').forEach(button => button.setAttribute('aria-expanded', 'false'));
+    const varietyInput = $('variety-custom-input');
+    if (varietyInput) varietyInput.value = '';
+    const timeInput = $('time-custom-input');
+    if (timeInput) timeInput.value = '1';
+    ['variety', 'time', 'hypesquad'].forEach(updateBadgeMeta);
+  }
+
   window.updateBadgePlan = function(plan) {
     if (!Array.isArray(plan) || !plan.length) return;
     const area = $('badges-progress-area');
@@ -959,6 +1019,7 @@
     badgePlanSeconds = badgePlan.reduce((sum, item) => sum + Math.max(0, Number(item.estimated_seconds) || 0), 0);
     badgeOverallDeadline = Date.now() + badgePlanSeconds * 1000;
     area.hidden = false;
+    $('badge-results-area').hidden = false;
     badgeRunSummary ||= { status: 'running', sections: {} };
     badgeRunSummary.sections ||= {};
     badgePlan.forEach(item => {
@@ -998,7 +1059,7 @@
     const percentage = Math.max(0, Math.min(100, fractions.reduce((sum, value) => sum + value, 0) / fractions.length * 100));
     const overallBar = $('badge-overall-bar');
     if (overallBar) { overallBar.max = 100; overallBar.value = percentage; }
-    if ($('badge-overall-percent')) $('badge-overall-percent').textContent = `${formatBadgeAmount(percentage)}%`;
+    if ($('badge-overall-percent')) $('badge-overall-percent').textContent = `${formatBadgePercentage(percentage)}%`;
     return percentage;
   }
 
@@ -1007,10 +1068,7 @@
     if (!bridge?.start_badge_completion) { cancelBadgeConfirmation(); showBadgeInlineError('Bridge not ready.'); return; }
     if (!badgeLoggedIn) { cancelBadgeConfirmation(); showBadgeInlineError('Please login to Discord Web first.'); return; }
     const snapshot = confirmedSelection || badgeSelection;
-    const sections = badgeSelectionEntries(snapshot).map(item => ({
-      type: item.type,
-      value: item.type === 'hypesquad' ? snapshot.hypesquad.value : parseInt(snapshot[item.type].value, 10),
-    }));
+    const sections = badgeCompletionRequests(snapshot);
     if (!sections.length) { showBadgeInlineError('Please select at least one badge'); return; }
 
     $('badge-confirm-panel').hidden = true;
@@ -1037,6 +1095,7 @@
       };
     });
     $('badges-progress-area').hidden = false;
+    $('badge-results-area').hidden = false;
     $('badges-select-panel').classList.add('badge-selection-locked');
     renderBadgeProgressSections();
     updateBadgeOverallProgress();
@@ -1058,15 +1117,19 @@
         setBadgeButton('idle');
         $('badges-select-panel').classList.remove('badge-selection-locked');
         badgeRunSummary.status = 'failed';
+        $('badges-progress-area').hidden = true;
+        $('badge-results-area').hidden = false;
         renderBadgeProgressSections();
         updateBadgeOverallProgress();
         const err = response?.error || 'unknown';
         if (err === 'not_authenticated') {
-          showBadgeLoginPanel();
-          showBadgeLoginError('Session expired. Please login again.');
+          badgeLoggedIn = false;
+          showBadgeInlineError('Session expired. Please login again.');
         } else {
           showBadgeInlineError('Error: ' + err);
         }
+        resetBadgeChoices();
+        if (actionButton) actionButton.disabled = true;
       }
     }).catch(err => {
       if (actionButton) actionButton.disabled = false;
@@ -1074,9 +1137,13 @@
       setBadgeButton('idle');
       $('badges-select-panel').classList.remove('badge-selection-locked');
       badgeRunSummary.status = 'failed';
+      $('badges-progress-area').hidden = true;
+      $('badge-results-area').hidden = false;
       renderBadgeProgressSections();
       updateBadgeOverallProgress();
       showBadgeInlineError('Error: ' + (err?.message || err));
+      resetBadgeChoices();
+      if (actionButton) actionButton.disabled = true;
     });
   }
 
@@ -1122,13 +1189,16 @@
 
   window.showBadgeError = function(message) {
     setBadgeButton('idle');
-    clearBadgeCountdown();
     $('badges-select-panel').classList.remove('badge-selection-locked');
     if (badgeRunSummary) badgeRunSummary.status = 'failed';
-    $('badges-progress-area').hidden = !badgeRunSnapshot;
+    clearBadgeCountdown();
+    $('badges-progress-area').hidden = true;
+    $('badge-results-area').hidden = !badgeRunSnapshot;
     renderBadgeProgressSections();
     updateBadgeOverallProgress();
     showBadgeInlineError('Error: ' + message);
+    resetBadgeChoices();
+    $('badges-action-btn').disabled = true;
   };
 
   window.badgeCompletionDone = function(summary) {
@@ -1145,11 +1215,9 @@
     badgeRunSummary.error = summary.error || null;
     setBadgeButton('idle');
     $('badges-select-panel').classList.remove('badge-selection-locked');
-    if (badgeCountdownTicker) clearInterval(badgeCountdownTicker);
-    badgeCountdownTicker = null;
-    badgeOverallDeadline = Date.now();
-    refreshBadgeCountdown();
-    $('badges-progress-area').hidden = !badgeRunSnapshot;
+    clearBadgeCountdown();
+    $('badges-progress-area').hidden = true;
+    $('badge-results-area').hidden = !badgeRunSnapshot;
     const percent = updateBadgeOverallProgress();
     const statusText = badgeRunSummary.status === 'success' && percent >= 100
       ? 'All selected requests were accepted by Discord. Badge totals may update later.'
@@ -1162,6 +1230,8 @@
     status.hidden = false;
     status.classList.toggle('error', badgeRunSummary.status === 'failed');
     status.textContent = translated(statusText);
+    resetBadgeChoices();
+    $('badges-action-btn').disabled = true;
     renderBadgeProgressSections();
     if (badgeRunSummary.status === 'success' && percent >= 100) toast('Badge requests submitted successfully');
   };

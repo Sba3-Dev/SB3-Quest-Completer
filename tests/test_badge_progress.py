@@ -1,7 +1,8 @@
 import unittest
 
 from science_client import ScienceClient
-from webui.runtime import BADGE_TIME_HOURS_PER_BATCH, _badge_workload_plan, _normalize_badge_sections
+from webui.bridge import WebUiBridge
+from webui.runtime import BADGE_TIME_HOURS_PER_BATCH, WebRuntime, _badge_workload_plan, _normalize_badge_sections
 
 
 class BadgeProgressTests(unittest.TestCase):
@@ -36,6 +37,27 @@ class BadgeProgressTests(unittest.TestCase):
 
         self.assertEqual((by_type["variety"]["requested"], by_type["variety"]["executable"]), (5000, 100))
         self.assertEqual((by_type["time"]["requested"], by_type["time"]["executable"]), (5000, 56))
+
+    def test_estimate_endpoint_returns_section_and_total_durations(self):
+        runtime = object.__new__(WebRuntime)
+        runtime._build_badge_plan = lambda _options: [
+            {"type": "variety", "estimated_seconds": 10.0},
+            {"type": "time", "estimated_seconds": 30.0},
+        ]
+
+        result = runtime.estimate_badge_completion({"sections": []})
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["estimated_seconds"], 40.0)
+        self.assertEqual([item["estimated_seconds"] for item in result["plan"]], [10.0, 30.0])
+
+    def test_bridge_forwards_badge_estimate_request(self):
+        bridge = WebUiBridge(on_badge_estimate=lambda options: {"ok": True, "received": options})
+
+        result = bridge.estimate_badge_completion({"sections": [{"type": "variety", "value": 5}]})
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["received"]["sections"][0]["value"], 5)
 
     def test_variety_callback_counts_only_successful_posts(self):
         client = ScienceClient("offline-test")

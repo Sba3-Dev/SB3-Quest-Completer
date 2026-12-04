@@ -76,13 +76,6 @@
       </div>
 
       <div id="badges-select-panel" hidden>
-        <div id="badges-progress-area" class="badges-progress-area" hidden>
-          <div class="badge-overall-heading"><span id="badge-overall-label">Overall progress</span><strong id="badge-overall-percent">0%</strong></div>
-          <progress id="badge-overall-bar" value="0" max="100" aria-label="Overall progress"></progress>
-          <div class="badge-overall-eta"><span id="badge-overall-eta-label">Estimated time remaining</span><strong id="badge-overall-timer">--:--</strong></div>
-          <div id="badge-progress-sections" class="badge-progress-sections" aria-live="polite"></div>
-          <p class="badge-progress-note">Counts show requests accepted by Discord; badge totals may update later.</p>
-        </div>
         <!-- Section 1: Game Variety -->
         <div class="badge-group" data-section="variety">
           <div class="badge-group-header">
@@ -190,6 +183,7 @@
           <h3 id="badge-confirm-title">Confirm selected requests</h3>
           <p>Review these choices before starting. No request is sent until you confirm.</p>
           <div id="badge-confirm-items" class="badge-confirm-items"></div>
+          <div class="badge-confirm-total"><span>Total estimated time:</span><strong id="badge-confirm-total-time">Calculating…</strong></div>
           <div class="badge-confirm-actions">
             <button id="badge-confirm-back" class="secondary-button" type="button">Back to edit</button>
             <button id="badge-confirm-submit" class="primary-button" type="button">Confirm and start</button>
@@ -197,6 +191,17 @@
         </section>
 
         <p id="badges-status" class="badges-status" role="status" aria-live="polite">Select at least one badge to start.</p>
+
+        <div id="badge-results-area" class="badge-results-area" hidden>
+          <div id="badge-progress-sections" class="badge-progress-sections" aria-live="polite"></div>
+          <p class="badge-progress-note">Counts show requests accepted by Discord; badge totals may update later.</p>
+        </div>
+
+        <div id="badges-progress-area" class="badges-progress-area" hidden>
+          <div class="badge-overall-heading"><span id="badge-overall-label">Overall progress</span><strong id="badge-overall-percent">0.0%</strong></div>
+          <progress id="badge-overall-bar" value="0" max="100" aria-label="Overall progress"></progress>
+          <div class="badge-overall-eta"><span id="badge-overall-eta-label">Estimated time remaining</span><strong id="badge-overall-timer">--:--</strong></div>
+        </div>
 
         <div class="badges-actions">
           <button id="badges-action-btn" class="primary-button" type="button" disabled>Start Selected Badges</button>

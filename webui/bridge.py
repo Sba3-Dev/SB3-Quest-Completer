@@ -29,6 +29,7 @@ class WebUiBridge:
         on_stop: Callable[[str], None] | None = None,
         on_stop_all: Callable[[], None] | None = None,
         on_badge_start: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+        on_badge_estimate: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
         on_badge_stop: Callable[[], None] | None = None,
         on_discord_web_login: Callable[[], dict[str, Any]] | None = None,
         on_badge_login_state: Callable[[], dict[str, Any]] | None = None,
@@ -50,6 +51,7 @@ class WebUiBridge:
         self._on_add, self._on_remove = on_add, on_remove
         self._on_run, self._on_stop, self._on_stop_all = on_run, on_stop, on_stop_all
         self._on_badge_start = on_badge_start
+        self._on_badge_estimate = on_badge_estimate
         self._on_badge_stop = on_badge_stop
         self._on_discord_web_login = on_discord_web_login
         self._on_badge_login_state = on_badge_login_state
@@ -157,6 +159,11 @@ class WebUiBridge:
     def start_badge_completion(self, options: dict[str, Any]) -> dict[str, Any]:
         if self._on_badge_start:
             return self._on_badge_start(options)
+        return {"ok": False, "error": "not_implemented"}
+
+    def estimate_badge_completion(self, options: dict[str, Any]) -> dict[str, Any]:
+        if self._on_badge_estimate:
+            return self._on_badge_estimate(options)
         return {"ok": False, "error": "not_implemented"}
 
     def stop_badge_completion(self) -> None:

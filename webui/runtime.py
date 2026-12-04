@@ -1001,28 +1001,40 @@ class WebRuntime:
             return {"ok": False, "error": str(e)}
 
     # ---------- Badge completion ----------
+    def _build_badge_plan(self, options: dict[str, Any]) -> list[dict[str, Any]]:
+        valid_sections = _normalize_badge_sections(options.get("sections") or [])
+        if not valid_sections:
+            return []
+        with self.lock:
+            games = list(self.games)
+        used_game_ids = {str(item) for item in self._load_history().get("time_game_ids", [])}
+        eligible_game_ids = {
+            app_id for game in games
+            if (app_id := str(game.get("id") or game.get("application_id") or ""))
+            and app_id not in used_game_ids
+        }
+        return _badge_workload_plan(valid_sections, len(games), len(eligible_game_ids))
+
+    def estimate_badge_completion(self, options: dict[str, Any]) -> dict[str, Any]:
+        plan = self._build_badge_plan(options)
+        if not plan:
+            return {"ok": False, "error": "no_valid_sections"}
+        return {
+            "ok": True,
+            "sections": len(plan),
+            "estimated_seconds": round(sum(item["estimated_seconds"] for item in plan), 1),
+            "plan": plan,
+        }
+
     def start_badge_completion(self, options: dict[str, Any]) -> dict[str, Any]:
         if self.badge_thread and self.badge_thread.is_alive():
             return {"ok": False, "error": "already_running"}
         if not (self._discord_web_session and self._discord_web_session.get("authorization")):
             return {"ok": False, "error": "not_authenticated"}
-
-        raw_sections = options.get("sections") or []
-        valid_sections = _normalize_badge_sections(raw_sections)
-
-        if not valid_sections:
-            return {"ok": False, "error": "no_valid_sections"}
-
-        with self.lock:
-            games = list(self.games)
-        used_game_ids = {str(item) for item in self._load_history().get("time_game_ids", [])}
-        eligible_game_ids = {
-            str(game.get("id") or game.get("application_id") or "")
-            for game in games
-            if str(game.get("id") or game.get("application_id") or "")
-            and str(game.get("id") or game.get("application_id") or "") not in used_game_ids
-        }
-        plan = _badge_workload_plan(valid_sections, len(games), len(eligible_game_ids))
+        estimate = self.estimate_badge_completion(options)
+        if not estimate.get("ok"):
+            return estimate
+        plan = estimate["plan"]
         self._evaluate("window.updateBadgePlan(%s)" % self._json(plan))
         self.badge_stop_event.clear()
         self.badge_thread = threading.Thread(target=self._run_badge_worker, args=(plan,), daemon=True, name="sb3-badge-worker")
@@ -1328,6 +1340,7 @@ def launch_web_ui() -> bool:
         on_stop=lambda game_id: runtime_holder.get("runtime") and runtime_holder["runtime"].stop_quest(game_id),
         on_stop_all=lambda: runtime_holder.get("runtime") and runtime_holder["runtime"].stop_all(),
         on_badge_start=lambda options: runtime_holder["runtime"].start_badge_completion(options) if "runtime" in runtime_holder else {"ok": False, "error": "runtime_not_ready"},
+        on_badge_estimate=lambda options: runtime_holder["runtime"].estimate_badge_completion(options) if "runtime" in runtime_holder else {"ok": False, "error": "runtime_not_ready"},
         on_badge_stop=lambda: runtime_holder.get("runtime") and runtime_holder["runtime"].stop_badge_completion(),
         on_discord_web_login=lambda: runtime_holder["runtime"].login_discord_web() if "runtime" in runtime_holder else {"ok": False, "error": "runtime_not_ready"},
         on_badge_login_state=lambda: runtime_holder["runtime"].badge_login_state() if "runtime" in runtime_holder else {"authenticated": False},
