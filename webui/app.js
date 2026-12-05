@@ -74,7 +74,7 @@
       'Badge system completed':'اكتمل نظام الشارات', 'Opening support server':'جارٍ فتح خادم الدعم',
       'Checking your server membership…':'جارٍ التحقق من عضويتك في الخادم…', 'Could not check membership.':'تعذر التحقق من العضوية.',
       'Membership check failed':'فشل التحقق من العضوية', 'Starting update download':'جارٍ بدء تنزيل التحديث', 'Cancelling update':'جارٍ إلغاء التحديث',
-      'Starting sign-in…':'جارٍ بدء تسجيل الدخول…', 'Could not initialize the app bridge. Check your connection and retry.':'تعذر تهيئة اتصال التطبيق. تحقق من اتصالك ثم حاول مجددًا.',
+      'Starting sign-in…':'جارٍ بدء تسجيل الدخول…', 'Checking your Discord account…':'جارٍ التحقق من حساب Discord…', 'Could not initialize the app bridge. Check your connection and retry.':'تعذر تهيئة اتصال التطبيق. تحقق من اتصالك ثم حاول مجددًا.',
       'Web interface is running in safe preview mode':'تعمل الواجهة في وضع المعاينة الآمن', 'The sign-in check timed out. Your session was kept. Please retry.':'انتهت مهلة التحقق من تسجيل الدخول. احتفظنا بجلستك؛ حاول مجددًا.',
       'Sign-in check timed out. Your session was kept.':'انتهت مهلة التحقق من تسجيل الدخول. احتفظنا بجلستك.', 'Discord user':'مستخدم Discord',
       'Verified PC launcher':'مشغّل حاسوب موثّق', 'Game':'لعبة', 'game(s)':'لعبة', 'Showing {shown} of {total}':'عرض {shown} من {total}',
@@ -264,7 +264,7 @@
     const button = $('login-button');
     if (button) button.disabled = Boolean(busy);
     const status = $('auth-status');
-    if (status) status.textContent = busy ? translated('Starting sign-in…') : '';
+    if (status) status.textContent = busy ? translated('Checking your Discord account…') : '';
   }
 
   function setHasSavedSession(value) {

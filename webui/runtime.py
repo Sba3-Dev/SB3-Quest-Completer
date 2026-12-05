@@ -455,7 +455,7 @@ class WebRuntime:
                         return
                     self.health_state = {"status": "main", "reason": "ok", "version": self.mina.VERSION}
                     self.health_checked_at = 0.0
-                self._evaluate("window.sb3Web.showScreen('main'); window.pywebview.api.bootstrap().then(window.sb3Web.bootstrap)")
+                self._evaluate("window.sb3Web.setLoginBusy(false); window.sb3Web.showScreen('main'); window.pywebview.api.bootstrap().then(window.sb3Web.bootstrap)")
                 self.refresh_library()
                 self.refresh_user_count()
             elif reason == "not_in_guild":
@@ -464,7 +464,7 @@ class WebRuntime:
                         return
                     self.health_state = {"status": "membership", "reason": "not_in_guild", "version": self.mina.VERSION}
                     self.health_checked_at = 0.0
-                self._evaluate("window.sb3Web.setHasSavedSession(true); window.sb3Web.showScreen('membership')")
+                self._evaluate("window.sb3Web.setLoginBusy(false); window.sb3Web.setHasSavedSession(true); window.sb3Web.showScreen('membership')")
             else:
                 with self.lock:
                     if generation != self.auth_generation:

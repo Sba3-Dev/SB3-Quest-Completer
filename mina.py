@@ -558,7 +558,7 @@ def discord_login() -> tuple[bool, str]:
             language = "en"
             direction = "ltr"
             title = "Signed in successfully"
-            message = "You can close this page and return to the app."
+            message = "Your Discord sign-in was received. Return to SB3 while we verify your account and server membership."
             theme = {"accent": "#c72e49", "accent2": "#ef5c70", "bg": "#100609", "panel": "#170b12", "line": "#4a2530"}
             try:
                 settings = json.loads((Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "settings.json").read_text(encoding="utf-8"))
@@ -566,7 +566,7 @@ def discord_login() -> tuple[bool, str]:
                     language = "ar"
                     direction = "rtl"
                     title = "تم تسجيل الدخول بنجاح"
-                    message = "يمكنك إغلاق هذه الصفحة والعودة إلى التطبيق."
+                    message = "تم استلام تسجيل الدخول. ارجع إلى SB3 بينما نتحقق من حسابك وعضويتك في السيرفر."
                 themes = {
                     "white": {"accent": "#eeeeee", "accent2": "#ffffff", "bg": "#0f0f0f", "panel": "#202020", "line": "#4a4a4a"},
                     "black": {"accent": "#8b8f99", "accent2": "#c3c7ce", "bg": "#090a0c", "panel": "#15171b", "line": "#30333a"},
@@ -585,7 +585,8 @@ def discord_login() -> tuple[bool, str]:
             except OSError:
                 icon = ""
             icon_html = f'<img src="data:image/x-icon;base64,{icon}" class="logo" alt="SB3">' if icon else '<div class="logo-fallback">SB3</div>'
-            body = f'''<!doctype html><html lang="{language}" dir="{direction}"><head><meta charset="utf-8"><title>SB3</title>
+            favicon_html = f'<link rel="icon" type="image/x-icon" href="data:image/x-icon;base64,{icon}">' if icon else ""
+            body = f'''<!doctype html><html lang="{language}" dir="{direction}"><head><meta charset="utf-8">{favicon_html}<title>SB3</title>
             <style>body{{margin:0;background:{theme["bg"]};color:#f7eff0;font-family:Segoe UI,Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px),radial-gradient(circle at 20% 20%,{theme["accent"]}55 0,transparent 32%),radial-gradient(circle at 80% 80%,{theme["accent2"]}33 0,transparent 35%);background-size:38px 38px,38px 38px,100% 100%,100% 100%}}
             .card{{width:350px;padding:34px 28px;border:1px solid {theme["line"]};border-radius:24px;background:{theme["panel"]};text-align:center;box-shadow:0 18px 60px #0008}}
             .logo{{width:78px;height:78px;object-fit:contain;margin-bottom:16px}}.logo-fallback{{font-size:30px;font-weight:700;color:{theme["accent2"]};margin-bottom:16px}}
