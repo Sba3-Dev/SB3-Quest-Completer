@@ -7,13 +7,13 @@
   const text = (v, f='') => String(v ?? f);
   const initials = n => text(n,'SB').trim().split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase() || 'SB';
   const TRANSLATIONS = {
-    en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:'Join the server. The app checks membership automatically and opens as soon as it is confirmed.', settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.', badges_login_hint:'Sign in with Discord to use this feature.' },
+    en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:"Join the server to use the app. Verification may take a little longer due to Discord's algorithms.", settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.', badges_login_hint:'Sign in with Discord to use this feature.' },
     ar: {
-      login_desc:'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.', membership_desc:'انضم إلى الخادم، وستتحقق الأداة من عضويتك تلقائيًا وتنقلك إليها فور التأكد.',
+      login_desc:'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.', membership_desc:'انضم إلى الخادم لتتمكن من استخدام الأداة. قد يتأخر التحقق قليلًا بسبب خوارزميات Discord.',
       'Sign in with your Discord account to continue.':'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.',
       settings_note:'خصّص لون الأداة وتحقق من وجود تحديثات.', updates:'التحديثات', check_updates:'التحقق من التحديثات', app_color:'لون الأداة', language:'اللغة',
       support_desc:'انضم إلى خادم Discord الرسمي للحصول على المساعدة والتحديثات والدعم.',
-      'Join the server. The app checks membership automatically and opens as soon as it is confirmed.':'انضم إلى الخادم، وستتحقق الأداة من عضويتك تلقائيًا وتنقلك إليها فور التأكد.',
+      "Join the server to use the app. Verification may take a little longer due to Discord's algorithms.":'انضم إلى الخادم لتتمكن من استخدام الأداة. قد يتأخر التحقق قليلًا بسبب خوارزميات Discord.',
       'Back to sign in':'العودة إلى تسجيل الدخول',
       'Customize the app color and check for updates.':'خصّص لون التطبيق وتحقق من وجود تحديثات.', 'Updates':'التحديثات',
       'Check for updates':'التحقق من التحديثات', 'App color':'لون التطبيق', 'Language':'اللغة',
@@ -254,8 +254,7 @@
   }
 
   function setMembershipBusy(busy, message = '') {
-    const status = $('membership-status');
-    if (status && message) status.textContent = translated(message);
+    // Keep compatibility with backend callbacks without showing text under Join.
   }
 
   function setLoginBusy(busy) {
@@ -1339,7 +1338,6 @@
     cancelHealthChecks();
     membershipPollingActive = false;
     state.hasSavedSession = false;
-    $('membership-status').textContent = '';
     showScreen('login');
     api()?.logout?.();
   };
