@@ -355,7 +355,7 @@ class WebRuntime:
             if not session.get("refresh_token"):
                 state = {"status": "login", "reason": "missing_session", "version": self.mina.VERSION}
                 return self._publish_health_state(state, auth_generation)
-            valid, reason = self.mina.check_saved_discord_session(force_refresh=False)
+            valid, reason = self.mina.check_saved_discord_session(force_refresh=startup_session_check)
             if not valid:
                 status = "membership" if reason == "not_in_guild" else "login"
                 if reason == "network" and session.get("refresh_token"):

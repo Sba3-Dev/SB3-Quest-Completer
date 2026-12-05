@@ -79,7 +79,18 @@ class DiscordAuthPersistenceTests(unittest.TestCase):
 
         self.assertEqual(result["status"], "membership")
         self.assertEqual(result["reason"], "not_in_guild")
-        check.assert_called_once_with(force_refresh=False)
+        check.assert_called_once_with(force_refresh=True)
+
+    def test_webui_welcome_check_routes_logged_in_server_member_to_main(self):
+        runtime = self._bare_web_runtime()
+        with patch("webui.runtime.requests", None), \
+             patch.object(mina, "load_discord_session", return_value={"refresh_token": "refresh"}), \
+             patch.object(mina, "check_saved_discord_session", return_value=(True, "ok")) as check:
+            result = runtime.health_check()
+
+        self.assertEqual(result["status"], "main")
+        self.assertEqual(result["reason"], "ok")
+        check.assert_called_once_with(force_refresh=True)
 
     def test_webui_startup_does_not_bypass_membership_gate_when_check_has_network_error(self):
         runtime = self._bare_web_runtime()
@@ -90,7 +101,7 @@ class DiscordAuthPersistenceTests(unittest.TestCase):
 
         self.assertEqual(result["status"], "membership")
         self.assertEqual(result["reason"], "network")
-        check.assert_called_once_with(force_refresh=False)
+        check.assert_called_once_with(force_refresh=True)
 
     def test_membership_gate_rechecks_immediately_and_opens_tool_when_confirmed(self):
         runtime = self._bare_web_runtime()
