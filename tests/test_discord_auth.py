@@ -92,19 +92,41 @@ class DiscordAuthPersistenceTests(unittest.TestCase):
         self.assertEqual(result["reason"], "network")
         check.assert_called_once_with(force_refresh=False)
 
-    def test_membership_gate_rechecks_after_short_cache_and_opens_tool_when_confirmed(self):
+    def test_membership_gate_rechecks_immediately_and_opens_tool_when_confirmed(self):
         runtime = self._bare_web_runtime()
         runtime.health_state = {"status": "membership", "version": mina.VERSION}
         runtime.health_checked_at = 100.0
         runtime.startup_session_check_pending = False
         with patch("webui.runtime.requests", None), \
-             patch("webui.runtime.time.monotonic", return_value=104.0), \
+             patch("webui.runtime.time.monotonic", return_value=101.0), \
              patch.object(mina, "load_discord_session", return_value={"refresh_token": "refresh"}), \
              patch.object(mina, "check_saved_discord_session", return_value=(True, "ok")) as check:
             result = runtime.health_check()
 
         self.assertEqual(result["status"], "main")
         check.assert_called_once_with(force_refresh=False)
+
+    def test_membership_gate_reports_hold_instead_of_replaying_stale_state_during_check(self):
+        runtime = self._bare_web_runtime()
+        runtime.health_state = {"status": "membership", "version": mina.VERSION}
+        runtime.health_busy = True
+        with patch.object(mina, "check_saved_discord_session") as check:
+            result = runtime.health_check()
+
+        self.assertEqual(result, {"status": "hold", "reason": "check_in_progress"})
+        check.assert_not_called()
+
+    def test_opening_server_invite_invalidates_pre_click_membership_check(self):
+        runtime = self._bare_web_runtime()
+        runtime.health_state = {"status": "membership", "version": mina.VERSION}
+        runtime.health_checked_at = 123.0
+        generation = runtime.auth_generation
+        with patch("webui.runtime.webbrowser.open_new_tab") as open_tab:
+            runtime.open_support()
+
+        self.assertEqual(runtime.auth_generation, generation + 1)
+        self.assertEqual(runtime.health_checked_at, 0.0)
+        open_tab.assert_called_once_with(mina.SUPPORT_DISCORD_URL)
 
     def test_membership_gate_stays_closed_when_recheck_has_network_error(self):
         runtime = self._bare_web_runtime()

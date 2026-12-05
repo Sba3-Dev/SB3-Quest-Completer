@@ -16,6 +16,7 @@
       <button id="login-button" class="primary-button auth-button" data-i18n="login_button">Sign in with Discord</button>
     </div>
         <div class="auth-card" id="membership-panel" hidden>
+      <button id="back-to-login-button" class="back-button-membership" type="button" aria-label="Back to sign in" title="Back to sign in"><span class="back-arrow-glyph" aria-hidden="true">←</span></button>
       <img class="auth-logo" src="logo.ico" alt="SB3">
       <h1 data-i18n="membership_title">Join the SB3 server</h1>
       <p data-i18n="membership_desc">Join the server. Membership will be checked automatically; use the button if needed.</p>
@@ -24,7 +25,6 @@
         <button id="refresh-membership" class="icon-button" type="button" title="Check membership again" data-i18n-title="refresh"><span class="refresh-glyph" aria-hidden="true">↻</span><span class="visually-hidden">Refresh membership</span></button>
       </div>
       <p id="membership-status" class="membership-status" role="status" aria-live="polite"></p>
-      <button id="back-to-login-button" class="secondary-button back-button-membership auth-button">Back to sign in</button>
     </div>
     <div class="auth-card" id="update-panel" hidden><img class="auth-logo" src="logo.ico" alt="SB3"><h1>A new update is available</h1><p>Current version: <b id="current-version">v1.0.4</b><br>New version: <b id="new-version">--</b></p><div id="update-status" class="update-status">The update is required to continue.</div><div class="update-progress"><i id="update-progress-fill"></i></div><div class="update-meta"><span id="update-remaining">Time remaining: calculating…</span><span id="update-size">Update size: calculating…</span></div><button id="update-button" class="primary-button auth-button">Install update</button><button id="cancel-update" class="secondary-button auth-button" hidden>Cancel</button></div>
     <footer class="auth-footer"><span>SB3 Quest Completer</span><span id="auth-status"></span></footer>

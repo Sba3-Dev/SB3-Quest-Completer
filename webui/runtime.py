@@ -324,15 +324,17 @@ class WebRuntime:
             if self.queue or self.active:
                 return {"status": "hold", "reason": "tasks_active"}
             now = time.monotonic()
-            cache_seconds = 3 if self.health_state.get("status") == "membership" else 15
-            if self.health_busy or now - self.health_checked_at < cache_seconds:
+            membership_gate_active = self.health_state.get("status") == "membership"
+            cache_seconds = 0 if membership_gate_active else 15
+            if self.health_busy:
+                return {"status": "hold", "reason": "check_in_progress"}
+            if now - self.health_checked_at < cache_seconds:
                 return dict(self.health_state)
             self.health_busy = True
             self.health_checked_at = now
             startup_session_check = self.startup_session_check_pending
-            membership_gate_active = self.health_state.get("status") == "membership"
             auth_generation = self.auth_generation
-            check_update_manifest = now - self.update_manifest_checked_at >= 60
+            check_update_manifest = not membership_gate_active and now - self.update_manifest_checked_at >= 60
             if check_update_manifest:
                 self.update_manifest_checked_at = now
             self.startup_session_check_pending = False
@@ -487,6 +489,10 @@ class WebRuntime:
                 self._evaluate("window.sb3Web.setLoginBusy(false)")
 
     def open_support(self) -> None:
+        with self.lock:
+            if self.health_state.get("status") == "membership" and not self.login_busy:
+                self.auth_generation += 1
+                self.health_checked_at = 0.0
         webbrowser.open_new_tab(self.mina.SUPPORT_DISCORD_URL)
 
     def refresh_membership(self) -> None:

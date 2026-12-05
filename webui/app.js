@@ -415,8 +415,9 @@
     if (element) element.textContent = value.toLocaleString(activeLocale);
   }
 
-  let healthInFlight = false;
+  let healthInFlight = null;
   let healthRequestGeneration = 0;
+  let membershipPollingActive = false;
   const AUTH_CHECK_TIMEOUT_MS = 20000;
   const STARTUP_SPLASH_MS = 2500;
   const startupStartedAt = performance.now();
@@ -444,7 +445,7 @@
       startupHealthResolved = true;
       if (state.hasSavedSession && (firstCheckTimedOut || state.screen === 'membership')) {
         showScreen('membership');
-        $('membership-status').textContent = translated('Could not check membership. Please try again.');
+        setMembershipBusy(false, 'Could not check membership. Please try again.');
       } else {
         resetToLoginAfterTimeout();
       }
@@ -456,10 +457,14 @@
     else if (r.status === 'membership') {
       state.hasSavedSession = true;
       showScreen('membership');
-      if (r.reason === 'network') $('membership-status').textContent = translated('Could not check membership. Please try again.');
+      if (membershipPollingActive && r.reason !== 'network') {
+        setMembershipBusy(true, 'Checking your server membership…');
+      } else if (r.reason === 'network') {
+        setMembershipBusy(false, 'Could not check membership. Please try again.');
+      }
     }
-    else if (r.status === 'login') { state.hasSavedSession = false; setLoginBusy(false); showScreen('login'); }
-    else if (r.status === 'main') { state.hasSavedSession = true; setLoginBusy(false); showScreen('main'); }
+    else if (r.status === 'login') { membershipPollingActive = false; state.hasSavedSession = false; setLoginBusy(false); showScreen('login'); }
+    else if (r.status === 'main') { membershipPollingActive = false; state.hasSavedSession = true; setLoginBusy(false); setMembershipBusy(false); showScreen('main'); }
   }
   function releaseStartupWithHealth() {
     if (startupReleased || !startupMinDurationElapsed || !pendingHealth) return;
@@ -480,21 +485,41 @@
   async function healthTick() {
     const b = api();
     if (!b?.health_check || healthInFlight || !['splash','login','membership','main','update'].includes(state.screen)) return;
-    healthInFlight = true;
-    const requestGeneration = ++healthRequestGeneration;
+    if (state.screen === 'membership' && !membershipPollingActive) return;
+    const request = { generation: healthRequestGeneration };
+    healthInFlight = request;
     let timeoutId;
     try {
       const result = await Promise.race([
         b.health_check(true),
         new Promise(resolve => { timeoutId = setTimeout(() => resolve({ status: 'timeout' }), AUTH_CHECK_TIMEOUT_MS); }),
       ]);
-      if (requestGeneration === healthRequestGeneration) applyHealth(result);
+      if (request.generation === healthRequestGeneration) applyHealth(result);
     }
     catch (e) { console.warn('Health check failed:', e); }
     finally {
       if (timeoutId) clearTimeout(timeoutId);
-      healthInFlight = false;
+      if (healthInFlight === request) healthInFlight = null;
     }
+  }
+
+  function cancelHealthChecks() {
+    healthRequestGeneration += 1;
+    pendingHealth = null;
+    healthInFlight = null;
+  }
+
+  function beginMembershipPolling(openServer = false) {
+    const bridge = api();
+    if (!bridge?.health_check) { toast('Bridge not ready.'); return; }
+    cancelHealthChecks();
+    membershipPollingActive = true;
+    setMembershipBusy(true, 'Checking your server membership…');
+    if (openServer) {
+      try { bridge.open_support?.(); }
+      catch (e) { toast(e?.message || 'Membership check failed'); }
+    }
+    healthTick();
   }
 
   async function checkUpdates() {
@@ -1303,33 +1328,24 @@
   $('cancel-logout').onclick = () => { $('logout-modal').hidden = true; };
   $('logout-modal').addEventListener('click', e => { if (e.target.id === 'logout-modal') $('logout-modal').hidden = true; });
   $('login-button').onclick = () => {
-    healthRequestGeneration += 1;
     const bridge = api();
     if (!bridge?.open_login) { toast('Bridge not ready.'); return; }
+    cancelHealthChecks();
+    membershipPollingActive = false;
     setLoginBusy(true);
     try { bridge.open_login(); }
     catch (e) { setLoginBusy(false); toast(e?.message || 'Login failed:'); }
   };
-  $('join-button').onclick = () => api()?.open_support?.() || toast('Opening support server');
+  $('join-button').onclick = () => beginMembershipPolling(true);
   $('back-to-login-button').onclick = () => {
-    healthRequestGeneration += 1;
+    cancelHealthChecks();
+    membershipPollingActive = false;
     state.hasSavedSession = false;
     $('membership-status').textContent = '';
     showScreen('login');
     api()?.logout?.();
   };
-  $('refresh-membership').onclick = async () => {
-    const bridge = api();
-    if (!bridge?.refresh_membership) { toast('Bridge not ready.'); return; }
-    setMembershipBusy(true, 'Checking your server membership…');
-    try {
-      const result = await bridge.refresh_membership();
-      if (result?.ok === false) setMembershipBusy(false, result.error || 'Could not check membership.');
-    } catch (e) {
-      setMembershipBusy(false, 'Could not check membership.');
-      toast(e?.message || 'Membership check failed');
-    }
-  };
+  $('refresh-membership').onclick = () => beginMembershipPolling(false);
   $('update-button').onclick = () => api()?.install_update?.() || toast('Starting update download');
   $('cancel-update').onclick = () => api()?.cancel_update?.() || toast('Cancelling update');
   $('window-minimize').onclick = () => api()?.minimize_window?.();

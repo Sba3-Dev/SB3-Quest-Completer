@@ -462,6 +462,42 @@ body.badge-login-active .loader-ring { animation-duration: 3s !important; }
   .badge-nav-button > span:last-child { display: none; }
 }
 /* ========== [Membership Panel - تحديث] ========== */
+#membership-panel {
+  position: relative;
+  padding-top: 66px;
+}
+.back-button-membership {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--input);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, transform .15s ease;
+}
+.back-button-membership:hover {
+  border-color: var(--accent-2);
+  background: var(--card-hover);
+  transform: translateX(-2px);
+}
+.back-arrow-glyph {
+  font-size: 25px;
+  line-height: 1;
+}
+[dir="rtl"] .back-arrow-glyph {
+  transform: rotate(180deg);
+}
+.back-button-membership:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
 .membership-actions {
   display: flex;
   gap: 8px;
@@ -497,17 +533,6 @@ body.badge-login-active .loader-ring { animation-duration: 3s !important; }
   background: var(--card-hover);
   transform: rotate(180deg);
 }
-.back-button-membership {
-  width: 100%;
-  max-width: 280px !important;
-  min-height: 42px;
-  margin: 4px auto 0 !important;
-}
-.back-button-membership:hover {
-  border-color: var(--accent-2) !important;
-  background: var(--card-hover) !important;
-}
-
 /* ========== [Language Selector] ========== */
 .language-grid {
   display: grid;
