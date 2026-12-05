@@ -7,20 +7,20 @@
   const text = (v, f='') => String(v ?? f);
   const initials = n => text(n,'SB').trim().split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase() || 'SB';
   const TRANSLATIONS = {
-    en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:'Join the server. Membership will be checked automatically; use the button if needed.', settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.', badges_login_hint:'Sign in with Discord to use this feature.' },
+    en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:'Join the server. The app checks membership automatically and opens as soon as it is confirmed.', settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.', badges_login_hint:'Sign in with Discord to use this feature.' },
     ar: {
-      login_desc:'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.', membership_desc:'انضم إلى الخادم، وسيتم التحقق من عضويتك تلقائيًا. استخدم زر التحقق إذا واجهت مشكلة.',
+      login_desc:'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.', membership_desc:'انضم إلى الخادم، وستتحقق الأداة من عضويتك تلقائيًا وتنقلك إليها فور التأكد.',
       'Sign in with your Discord account to continue.':'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.',
       settings_note:'خصّص لون الأداة وتحقق من وجود تحديثات.', updates:'التحديثات', check_updates:'التحقق من التحديثات', app_color:'لون الأداة', language:'اللغة',
       support_desc:'انضم إلى خادم Discord الرسمي للحصول على المساعدة والتحديثات والدعم.',
-      'Join the server. Membership will be checked automatically; use the button if needed.':'انضم إلى الخادم، وسيتم التحقق من عضويتك تلقائيًا. استخدم زر التحقق إذا واجهت مشكلة.',
+      'Join the server. The app checks membership automatically and opens as soon as it is confirmed.':'انضم إلى الخادم، وستتحقق الأداة من عضويتك تلقائيًا وتنقلك إليها فور التأكد.',
       'Back to sign in':'العودة إلى تسجيل الدخول',
       'Customize the app color and check for updates.':'خصّص لون التطبيق وتحقق من وجود تحديثات.', 'Updates':'التحديثات',
       'Check for updates':'التحقق من التحديثات', 'App color':'لون التطبيق', 'Language':'اللغة',
       'Join the official Discord server for help, updates and community support.':'انضم إلى خادم Discord الرسمي للحصول على المساعدة والتحديثات والدعم.',
       'Unique signed-in accounts':'عدد الحسابات الفريدة التي سجلت الدخول', 'Window controls':'أزرار النافذة',
       'Welcome To SB3 Tool':'مرحبًا بك في أداة SB3', 'Sign in with Discord':'تسجيل الدخول باستخدام Discord',
-      'Join the SB3 server':'انضم إلى خادم SB3', 'Join the server':'الانضمام إلى الخادم', 'Refresh membership':'إعادة التحقق من العضوية',
+      'Join the SB3 server':'انضم إلى خادم SB3', 'Join the server':'الانضمام إلى الخادم',
       'Sign out':'تسجيل الخروج', 'A new update is available':'يتوفر تحديث جديد', 'Current version:':'الإصدار الحالي:', 'New version:':'الإصدار الجديد:',
       'The update is required to continue.':'يلزم تثبيت التحديث للمتابعة.', 'Time remaining: calculating…':'الوقت المتبقي: جارٍ الحساب…',
       'Update size: calculating…':'حجم التحديث: جارٍ الحساب…', 'Install update':'تثبيت التحديث', 'Cancel':'إلغاء', 'Badges':'الشارات',
@@ -86,7 +86,7 @@
       'Join the server first, then try again.':'انضم إلى الخادم أولًا ثم حاول مجددًا.',
       'Membership confirmed.':'تم تأكيد العضوية.', 'Could not check membership. Please try again.':'تعذر التحقق من العضوية. حاول مجددًا.',
       'Discord login could not be completed':'تعذر إكمال تسجيل الدخول إلى Discord', 'You are not a member of the required server yet':'لست عضوًا في الخادم المطلوب بعد.',
-      'Check membership again':'التحقق من العضوية مجددًا', 'Badge Error:':'خطأ في نظام الشارات:', '0s':'0 ث',
+      'Badge Error:':'خطأ في نظام الشارات:', '0s':'0 ث',
       'Requests is not installed':'لم يتم تثبيت Requests', 'Discord library ready':'تم تحميل مكتبة Discord',
       'Library unavailable:':'تعذر تحميل المكتبة:', 'Membership check failed:':'فشل التحقق من العضوية:',
       'Update information is not ready yet':'معلومات التحديث غير جاهزة بعد', 'Unknown size':'حجم غير معروف',
@@ -254,9 +254,7 @@
   }
 
   function setMembershipBusy(busy, message = '') {
-    const button = $('refresh-membership');
     const status = $('membership-status');
-    if (button) button.disabled = Boolean(busy);
     if (status && message) status.textContent = translated(message);
   }
 
@@ -1345,7 +1343,6 @@
     showScreen('login');
     api()?.logout?.();
   };
-  $('refresh-membership').onclick = () => beginMembershipPolling(false);
   $('update-button').onclick = () => api()?.install_update?.() || toast('Starting update download');
   $('cancel-update').onclick = () => api()?.cancel_update?.() || toast('Cancelling update');
   $('window-minimize').onclick = () => api()?.minimize_window?.();

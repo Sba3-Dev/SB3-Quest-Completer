@@ -476,7 +476,7 @@ body.badge-login-active .loader-ring { animation-duration: 3s !important; }
   height: 40px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 50%;
   background: var(--input);
   color: var(--text);
   cursor: pointer;
@@ -485,14 +485,11 @@ body.badge-login-active .loader-ring { animation-duration: 3s !important; }
 .back-button-membership:hover {
   border-color: var(--accent-2);
   background: var(--card-hover);
-  transform: translateX(-2px);
+  transform: translateX(2px);
 }
 .back-arrow-glyph {
   font-size: 25px;
   line-height: 1;
-}
-[dir="rtl"] .back-arrow-glyph {
-  transform: rotate(180deg);
 }
 .back-button-membership:focus-visible {
   outline: 2px solid var(--accent-2);
@@ -510,28 +507,6 @@ body.badge-login-active .loader-ring { animation-duration: 3s !important; }
   margin: 0 !important;
   max-width: none !important;
   min-height: 42px;
-}
-.icon-button {
-  width: 42px;
-  height: 42px;
-  flex: 0 0 42px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--input);
-  color: var(--dim);
-  font-size: 20px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  padding: 0;
-}
-.icon-button:hover {
-  border-color: var(--accent-2);
-  color: var(--text);
-  background: var(--card-hover);
-  transform: rotate(180deg);
 }
 /* ========== [Language Selector] ========== */
 .language-grid {
@@ -579,9 +554,6 @@ html, body { direction: ltr; }
 .user-count-copy b{color:var(--text);font-size:12px;font-variant-numeric:tabular-nums;font-weight:800;letter-spacing:.01em}
 .membership-status{min-height:0;margin:4px auto 0;color:var(--muted);font-size:11px;line-height:1.4;text-align:center}
 .membership-status:empty{display:none}
-.icon-button:disabled{cursor:wait;opacity:.65;transform:none!important}
-.icon-button.is-loading .refresh-glyph{display:block;animation:spin-refresh .75s linear infinite}
-@keyframes spin-refresh{to{transform:rotate(360deg)}}
 @media (max-width:700px){.topbar-users{gap:7px}.user-count{gap:5px;padding:0 7px}}
 
 

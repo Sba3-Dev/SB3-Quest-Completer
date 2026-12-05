@@ -558,7 +558,7 @@ def discord_login() -> tuple[bool, str]:
             language = "en"
             direction = "ltr"
             title = "Signed in successfully"
-            message = "Your Discord sign-in was received. Return to SB3 while we verify your account and server membership."
+            message = "You can close this page and return to the app."
             theme = {"accent": "#c72e49", "accent2": "#ef5c70", "bg": "#100609", "panel": "#170b12", "line": "#4a2530"}
             try:
                 settings = json.loads((Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "settings.json").read_text(encoding="utf-8"))
@@ -566,7 +566,7 @@ def discord_login() -> tuple[bool, str]:
                     language = "ar"
                     direction = "rtl"
                     title = "تم تسجيل الدخول بنجاح"
-                    message = "تم استلام تسجيل الدخول. ارجع إلى SB3 بينما نتحقق من حسابك وعضويتك في السيرفر."
+                    message = "يمكنك إغلاق هذه الصفحة والعودة إلى التطبيق."
                 themes = {
                     "white": {"accent": "#eeeeee", "accent2": "#ffffff", "bg": "#0f0f0f", "panel": "#202020", "line": "#4a4a4a"},
                     "black": {"accent": "#8b8f99", "accent2": "#c3c7ce", "bg": "#090a0c", "panel": "#15171b", "line": "#30333a"},
