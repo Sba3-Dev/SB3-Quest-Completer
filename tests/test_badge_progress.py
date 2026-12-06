@@ -21,11 +21,11 @@ class BadgeProgressTests(unittest.TestCase):
         self.assertEqual(by_type["variety"]["target"], 100)
         self.assertEqual(by_type["variety"]["estimated_seconds"], 10.0)
         self.assertEqual(by_type["variety"]["batches"], 10)
-        self.assertEqual(by_type["time"]["target"], 4200)
-        self.assertEqual(by_type["time"]["executable"], 4200)
-        self.assertEqual(by_type["time"]["estimated_seconds"], 150.0)
-        self.assertEqual(by_type["time"]["batches"], 150)
-        self.assertEqual(BADGE_TIME_HOURS_PER_BATCH, 28)
+        self.assertEqual(by_type["time"]["target"], 5000)
+        self.assertEqual(by_type["time"]["executable"], 5000)
+        self.assertEqual(by_type["time"]["estimated_seconds"], 208.3)
+        self.assertEqual(by_type["time"]["batches"], 625)
+        self.assertEqual(BADGE_TIME_HOURS_PER_BATCH, 8)
 
     def test_plan_separates_requested_amount_from_available_capacity(self):
         plan = _badge_workload_plan(
@@ -36,7 +36,7 @@ class BadgeProgressTests(unittest.TestCase):
         by_type = {item["type"]: item for item in plan}
 
         self.assertEqual((by_type["variety"]["requested"], by_type["variety"]["executable"]), (5000, 100))
-        self.assertEqual((by_type["time"]["requested"], by_type["time"]["executable"]), (5000, 56))
+        self.assertEqual((by_type["time"]["requested"], by_type["time"]["executable"]), (5000, 5000))
 
     def test_estimate_endpoint_returns_section_and_total_durations(self):
         runtime = object.__new__(WebRuntime)
@@ -122,15 +122,22 @@ class BadgeProgressTests(unittest.TestCase):
         self.assertEqual(progress[-1], (179, 179))
         self.assertEqual(len({game_id for game_id, _ in used_games}), 179)
 
-    def test_playtime_requires_enough_unique_games(self):
+    def test_playtime_reuses_available_unique_games(self):
         client = ScienceClient("offline-test")
-        client.post_events = lambda events: 204
-        with self.assertRaisesRegex(ValueError, "unique games"):
-            client.claim_playtime_batched(
-                [{"id": "same"}, {"id": "same"}],
-                total_hours=29,
-                target_duration_seconds=0.0,
-            )
+        sent_events = []
+        used_games = []
+        client.post_events = lambda events: sent_events.append(events) or 204
+
+        count = client.claim_playtime_batched(
+            [{"id": "same"}, {"id": "same"}],
+            total_hours=29,
+            target_duration_seconds=0.0,
+            game_callback=lambda game_id, hours: used_games.append((game_id, hours)),
+        )
+
+        self.assertEqual(count, 2)
+        self.assertEqual(len(sent_events), 2)
+        self.assertEqual(used_games, [("same", 28.0), ("same", 1.0)])
 
     def test_playtime_cancellation_stops_between_successful_batches(self):
         client = ScienceClient("offline-test")
