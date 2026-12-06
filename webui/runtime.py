@@ -192,16 +192,11 @@ class WebRuntime:
             icon_path = self.mina.resource_path("logo.ico")
             with Image.open(icon_path) as source:
                 tray_image = source.convert("RGBA").resize((64, 64))
-            is_arabic = self.load_language() == "ar"
-            labels = (
-                ("تسجيل الخروج", "إغلاق الأداة بالكامل", "مسح البيانات وإعادة التشغيل")
-                if is_arabic else
-                ("Sign out", "Exit app completely", "Clear data and restart")
-            )
+            labels = ("Log out", "Cleaning Casha", "End Task")
             menu = pystray.Menu(
                 pystray.MenuItem(labels[0], self._tray_logout),
-                pystray.MenuItem(labels[1], self._tray_exit),
-                pystray.MenuItem(labels[2], self._tray_clear_data),
+                pystray.MenuItem(labels[1], self._tray_clear_data),
+                pystray.MenuItem(labels[2], self._tray_exit),
             )
             self.tray_icon = pystray.Icon("sb3_quest_completer", tray_image, self.mina.APP_NAME, menu)
             self.tray_icon.run_detached()

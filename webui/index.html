@@ -212,6 +212,16 @@
   </div>
 
   <div id="logout-modal" class="modal-backdrop" hidden><div class="confirm-modal"><h2>Are you sure?</h2><p>Do you want to sign out of SB3 Quest Completer?</p><div class="confirm-actions"><button id="confirm-logout" class="primary-button">Yes</button><button id="cancel-logout" class="secondary-button">No</button></div></div></div>
+  <div id="clear-data-confirm-modal" class="modal-backdrop clear-data-confirm-backdrop" hidden>
+    <section class="confirm-modal clear-data-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="clear-data-confirm-title" aria-describedby="clear-data-confirm-message" tabindex="-1">
+      <div class="clear-data-confirm-heading"><span class="clear-data-confirm-icon" aria-hidden="true">!</span><h2 id="clear-data-confirm-title">Clear all app data?</h2></div>
+      <p id="clear-data-confirm-message">This permanently deletes your saved app data, including your Discord login, settings, badge history and saved game paths. The app will restart, and any running quests will stop. You will need to sign in again.</p>
+      <div class="confirm-actions clear-data-confirm-actions">
+        <button id="confirm-clear-app-data" class="danger-button" type="button">Delete data and restart</button>
+        <button id="cancel-clear-app-data" class="secondary-button" type="button">Cancel</button>
+      </div>
+    </section>
+  </div>
   <div id="toast" class="toast" role="status"></div><script src="app.js"></script>
 </body>
 </html>

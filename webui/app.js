@@ -98,7 +98,10 @@
       'Time remaining:':'الوقت المتبقي:', 'Update size:':'حجم التحديث:',
       'Downloading update…':'جارٍ تنزيل التحديث…', 'Installing update…':'جارٍ تثبيت التحديث…',
       'Update failed:':'فشل التحديث:', 'Update cancelled':'تم إلغاء التحديث', 'Cancelling update…':'جارٍ إلغاء التحديث…',
-      'No verified PC launcher found':'لم يتم العثور على مشغّل ألعاب موثوق على الحاسوب', 'Launch failed:':'فشل التشغيل:'
+      'No verified PC launcher found':'لم يتم العثور على مشغّل ألعاب موثوق على الحاسوب', 'Launch failed:':'فشل التشغيل:',
+      'Clear all app data?':'هل تريد مسح كل بيانات الأداة؟',
+      'This permanently deletes your saved app data, including your Discord login, settings, badge history and saved game paths. The app will restart, and any running quests will stop. You will need to sign in again.':'سيؤدي ذلك إلى حذف جميع بيانات الأداة المحفوظة نهائيًا، بما فيها تسجيل دخول Discord والإعدادات وسجل الشارات ومسارات الألعاب المحفوظة. ستُعاد تشغيل الأداة وستتوقف المهام الجارية، وستحتاج إلى تسجيل الدخول مجددًا.',
+      'Delete data and restart':'مسح البيانات وإعادة التشغيل'
     }
   };
   let activeLocale = storage.get('sb3-lang', 'en');
@@ -1340,9 +1343,22 @@
     else if (name === 'settings') { $('settings-modal').hidden = false; $('account-menu').hidden = true; }
   }
 
+  function requestClearAppDataConfirmation() {
+    const modal = $('clear-data-confirm-modal');
+    if (!modal || $('clear-cache-and-restart')?.disabled) return;
+    modal.hidden = false;
+    $('cancel-clear-app-data')?.focus();
+  }
+
+  function closeClearAppDataConfirmation(restoreFocus = true) {
+    const modal = $('clear-data-confirm-modal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    if (restoreFocus) $('clear-cache-and-restart')?.focus();
+  }
+
   async function clearAppDataAndRestart() {
-    const confirmation = translated('This will permanently delete the entire saved app-data folder, including your Discord login, settings, badge history and saved game paths, then restart the app. You will need to sign in again. Any running quests will also stop. Continue?');
-    if (!window.confirm(confirmation)) return;
+    closeClearAppDataConfirmation(false);
     const button = $('clear-cache-and-restart');
     const status = $('clear-cache-status');
     if (button) button.disabled = true;
@@ -1374,7 +1390,18 @@
   $('settings-modal').addEventListener('click', e => { if (e.target.id === 'settings-modal') $('settings-modal').hidden = true; });
   document.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => applyTheme(b.dataset.theme));
   $('check-updates').onclick = checkUpdates;
-  $('clear-cache-and-restart').onclick = clearAppDataAndRestart;
+  $('clear-cache-and-restart').onclick = requestClearAppDataConfirmation;
+  $('confirm-clear-app-data').onclick = clearAppDataAndRestart;
+  $('cancel-clear-app-data').onclick = () => closeClearAppDataConfirmation();
+  $('clear-data-confirm-modal').addEventListener('click', e => {
+    if (e.target.id === 'clear-data-confirm-modal') closeClearAppDataConfirmation();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('clear-data-confirm-modal').hidden) {
+      e.preventDefault();
+      closeClearAppDataConfirmation();
+    }
+  });
   document.querySelectorAll('.language-choice').forEach(button => button.onclick = () => {
     const lang = button.dataset.lang || 'en';
     applyLanguage(lang);
@@ -1449,7 +1476,7 @@
     setLoginBusy,
     setHasSavedSession,
     setUserCount,
-    clearAppDataAndRestart,
+    clearAppDataAndRestart: requestClearAppDataConfirmation,
   };
 
   applyTheme(state.theme);
