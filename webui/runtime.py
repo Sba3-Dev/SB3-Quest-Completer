@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Any
 
 BADGE_VARIETY_GAMES_PER_SECOND = 10.0
-BADGE_TIME_HOURS_PER_SECOND = 28.0
-BADGE_TIME_HOURS_PER_BATCH = 28
+BADGE_TIME_HOURS_PER_SECOND = 24.0
+BADGE_TIME_HOURS_PER_BATCH = 8
 BADGE_VARIETY_BATCH_SIZE = 10
 BADGE_VARIETY_MAX_GAMES = 100
 
@@ -83,7 +83,7 @@ def _badge_workload_plan(
             seconds = target / BADGE_VARIETY_GAMES_PER_SECOND
         else:
             requested = max(0, int(value))
-            target, unit = min(requested, playtime_games_count * BADGE_TIME_HOURS_PER_BATCH), "hrs"
+            target, unit = requested, "hrs"
             batches = max(1, (target + BADGE_TIME_HOURS_PER_BATCH - 1) // BADGE_TIME_HOURS_PER_BATCH)
             seconds = target / BADGE_TIME_HOURS_PER_SECOND
         planned.append((seconds, {
@@ -106,7 +106,6 @@ def _module():
 
 
 def _discord_web_login_worker(session_file: str) -> None:
-    """يعمل في process منفصل، يكتب النتيجة إلى ملف JSON."""
     import json as _json
     from pathlib import Path as _Path
     try:
@@ -125,8 +124,8 @@ def _discord_web_login_worker(session_file: str) -> None:
     except Exception:
         pass
 
+
 def _lower_subprocess_priority(pid: int) -> None:
-    """Windows: lower process priority to reduce stutter during login."""
     if os.name != "nt":
         return
     try:
@@ -168,6 +167,7 @@ class WebRuntime:
         self._badge_login_queue = None
         self._badge_login_session_file: Path | None = None
         self._super_properties: str = ""
+
     def load_language(self) -> str:
         try:
             path = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "settings.json"
@@ -195,13 +195,12 @@ class WebRuntime:
             path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         except (OSError, ValueError, TypeError):
             pass
-    # ---------- Bootstrap ----------
+
     def bootstrap(self) -> dict[str, Any]:
         session = self.mina.load_discord_session()
         theme = self._load_theme()
         user = session.get("user") or {}
         user_id = str(user.get("id") or "")
-        avatar_hash = str(user.get("avatar") or "")
         avatar = self._discord_avatar_url(user)
         user_count = self.mina._normalized_user_count(session.get("user_count"))
         return {
@@ -257,7 +256,6 @@ class WebRuntime:
         except (OSError, ValueError, TypeError):
             pass
 
-    # ---------- Library ----------
     def refresh_library(self) -> None:
         if not requests:
             self._notify("Requests is not installed")
@@ -289,7 +287,6 @@ class WebRuntime:
         except Exception as exc:
             self._notify(f"Library unavailable: {exc}")
 
-    # ---------- Health / Updates ----------
     def check_updates(self) -> dict[str, Any]:
         if not requests or not self.mina.UPDATE_MANIFEST_URL:
             return {"status": "error", "reason": "updates_unavailable"}
@@ -396,7 +393,6 @@ class WebRuntime:
             with self.lock:
                 self.health_busy = False
 
-    # ---------- Auth ----------
     def open_login(self) -> None:
         with self.lock:
             if self.login_busy:
@@ -525,7 +521,6 @@ class WebRuntime:
             self.health_checked_at = 0.0
         self._evaluate("window.sb3Web.showScreen('login')")
 
-    # ---------- Update ----------
     def install_update(self) -> None:
         with self.lock:
             if self.update_busy:
@@ -641,7 +636,6 @@ class WebRuntime:
             with self.lock:
                 self.update_busy = False
 
-    # ---------- Queue ----------
     def add_to_queue(self, game_id: str) -> None:
         with self.lock:
             game = next((g for g in self.games if str(g.get("id")) == game_id), None)
@@ -775,7 +769,6 @@ class WebRuntime:
         for gid in list(self.active):
             self.stop_quest(str(gid))
 
-    # ---------- Badges (legacy) ----------
     def run_badge_spoof(self) -> dict:
         try:
             from science_client import ScienceClient
@@ -798,7 +791,6 @@ class WebRuntime:
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
-    # ---------- Badge history (local, for Pending) ----------
     @staticmethod
     def _history_file() -> Path:
         return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "badge_history.json"
@@ -838,7 +830,6 @@ class WebRuntime:
             pass
         return {"ok": True}
 
-    # ---------- Badge login ----------
     def badge_login_state(self) -> dict[str, Any]:
         return {"authenticated": bool(self._discord_web_session and self._discord_web_session.get("authorization"))}
 
@@ -908,7 +899,6 @@ class WebRuntime:
                 pass
             self._badge_login_session_file = None
 
-    # ---------- Account badges scan ----------
     def check_account_badges(self) -> dict[str, Any]:
         session = self._discord_web_session or {}
         auth = (session.get("authorization") or "").strip()
@@ -1072,7 +1062,6 @@ class WebRuntime:
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
-    # ---------- Badge completion ----------
     def _build_badge_plan(self, options: dict[str, Any]) -> list[dict[str, Any]]:
         valid_sections = _normalize_badge_sections(options.get("sections") or [])
         if not valid_sections:
@@ -1230,13 +1219,11 @@ class WebRuntime:
 
                 elif stype == "time":
                     total_hours = float(result["executable"])
-                    history = self._load_history()
-                    used_game_ids = {str(item) for item in history.get("time_game_ids", [])}
                     available_games = []
                     unique_ids = set()
                     for game in games:
                         app_id = str(game.get("id") or game.get("application_id") or "")
-                        if app_id and app_id not in unique_ids and app_id not in used_game_ids:
+                        if app_id and app_id not in unique_ids:
                             available_games.append(game)
                             unique_ids.add(app_id)
                     section_started = time.monotonic()
@@ -1296,7 +1283,6 @@ class WebRuntime:
     def stop_badge_completion(self) -> None:
         self.badge_stop_event.set()
 
-    # ---------- Window ----------
     def close(self) -> None:
         self.closed = True
         self.stop_all()
@@ -1332,7 +1318,6 @@ class WebRuntime:
         except Exception:
             pass
 
-    # ---------- Public helpers ----------
     def _public_games(self) -> list[dict[str, Any]]:
         with self.lock:
             result = []
