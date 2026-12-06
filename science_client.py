@@ -163,23 +163,23 @@ class ScienceClient:
         if total_hours <= 0 or hours_per_batch <= 0:
             return 0
         if not games:
-            raise ValueError("No unused unique games are available for playtime")
+            raise ValueError("No games are available for playtime")
         valid_games = [
             (game, str(game.get("id") or game.get("application_id") or ""))
             for game in games
         ]
         valid_games = [(game, app_id) for game, app_id in valid_games if app_id]
         if not valid_games:
-            raise ValueError("No unused unique games are available for playtime")
+            raise ValueError("No games are available for playtime")
         unique_games = []
         seen_ids = set()
         for game, app_id in valid_games:
             if app_id not in seen_ids:
                 unique_games.append((game, app_id))
                 seen_ids.add(app_id)
+        if not unique_games:
+            raise ValueError("No games are available for playtime")
         batch_count = max(1, math.ceil(total_hours / hours_per_batch))
-        if len(unique_games) < batch_count:
-            raise ValueError("Not enough unused unique games for the requested playtime")
         interval = max(min_interval_seconds, target_duration_seconds / max(1, batch_count - 1))
         started = time.monotonic()
         sent_hours = 0.0
@@ -192,7 +192,7 @@ class ScienceClient:
                     time.sleep(min(0.1, deadline - time.monotonic()))
             if stop_check and stop_check():
                 return index
-            _game, app_id = unique_games[index]
+            _game, app_id = unique_games[index % len(unique_games)]
             batch_hours = min(hours_per_batch, total_hours - sent_hours)
             duration_ms = int(batch_hours * 3600 * 1000)
             events = self.build_launch_and_heartbeat(
