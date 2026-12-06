@@ -38,6 +38,26 @@ class BadgeProgressTests(unittest.TestCase):
         self.assertEqual((by_type["variety"]["requested"], by_type["variety"]["executable"]), (5000, 100))
         self.assertEqual((by_type["time"]["requested"], by_type["time"]["executable"]), (5000, 5000))
 
+    def test_plan_subtracts_already_earned_progress_from_goal(self):
+        plan = _badge_workload_plan(
+            [
+                {"type": "time", "value": 5000, "earned": 1000},
+                {"type": "variety", "value": 100, "earned": 25},
+            ],
+            games_count=150,
+        )
+        by_type = {item["type"]: item for item in plan}
+
+        self.assertEqual((by_type["time"]["goal"], by_type["time"]["requested"], by_type["time"]["executable"]), (5000, 4000, 4000))
+        self.assertEqual(by_type["time"]["estimated_seconds"], 166.7)
+        self.assertEqual((by_type["variety"]["goal"], by_type["variety"]["requested"], by_type["variety"]["executable"]), (100, 75, 75))
+
+    def test_custom_amount_below_earned_progress_is_still_an_additional_request(self):
+        plan = _badge_workload_plan([{"type": "time", "value": 1, "earned": 1000}], games_count=1)
+
+        self.assertEqual(plan[0]["requested"], 1)
+        self.assertEqual(plan[0]["executable"], 1)
+
     def test_estimate_endpoint_returns_section_and_total_durations(self):
         runtime = object.__new__(WebRuntime)
         runtime._build_badge_plan = lambda _options: [
@@ -162,7 +182,7 @@ class BadgeProgressTests(unittest.TestCase):
         normalized = _normalize_badge_sections([
             {"type": "variety", "value": "1"},
             {"type": "variety", "value": "100"},
-            {"type": "time", "value": "5000"},
+            {"type": "time", "value": "5000", "earned": 1000},
             {"type": "variety", "value": "101"},
             {"type": "time", "value": "6000"},
             {"type": "time", "value": "0"},
@@ -170,11 +190,11 @@ class BadgeProgressTests(unittest.TestCase):
         ])
 
         self.assertEqual(normalized, [
-            {"type": "variety", "value": 1},
-            {"type": "variety", "value": 100},
-            {"type": "time", "value": 5000},
-            {"type": "variety", "value": 101},
-            {"type": "time", "value": 6000},
+            {"type": "variety", "value": 1, "earned": 0},
+            {"type": "variety", "value": 100, "earned": 0},
+            {"type": "time", "value": 5000, "earned": 1000},
+            {"type": "variety", "value": 101, "earned": 0},
+            {"type": "time", "value": 6000, "earned": 0},
         ])
 
 

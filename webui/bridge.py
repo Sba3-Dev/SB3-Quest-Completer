@@ -35,6 +35,7 @@ class WebUiBridge:
         on_badge_login_state: Callable[[], dict[str, Any]] | None = None,
         on_check_account_badges: Callable[[], dict[str, Any]] | None = None,
         on_clear_badge_history: Callable[[], dict[str, Any]] | None = None,
+        on_clear_app_data_and_restart: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
         self._state_provider = state_provider or (lambda: {})
         self._on_refresh = on_refresh
@@ -57,6 +58,7 @@ class WebUiBridge:
         self._on_badge_login_state = on_badge_login_state
         self._on_check_account_badges = on_check_account_badges
         self._on_clear_badge_history = on_clear_badge_history
+        self._on_clear_app_data_and_restart = on_clear_app_data_and_restart
 
     def bootstrap(self) -> dict[str, Any]:
         return self._state_provider()
@@ -188,4 +190,9 @@ class WebUiBridge:
     def clear_badge_history(self) -> dict[str, Any]:
         if self._on_clear_badge_history:
             return self._on_clear_badge_history()
+        return {"ok": False, "error": "not_implemented"}
+
+    def clear_app_data_and_restart(self) -> dict[str, Any]:
+        if self._on_clear_app_data_and_restart:
+            return self._on_clear_app_data_and_restart()
         return {"ok": False, "error": "not_implemented"}

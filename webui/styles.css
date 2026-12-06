@@ -68,6 +68,8 @@ html,body{background:var(--bg)}body:before,body:after{display:none}.app-shell{ba
 .badges-user-info { display: flex; flex-direction: column; line-height: 1.2; }
 .badges-user-info strong { color: var(--text); font-size: 15px; }
 .badges-user-info span { color: var(--muted); font-size: 12px; }
+.badge-refresh-button { width: auto; margin: 0 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; }
+.badge-refresh-button:disabled { opacity: .6; cursor: wait; }
 
 .badges-notice {
   display: flex;
@@ -122,6 +124,7 @@ html,body{background:var(--bg)}body:before,body:after{display:none}.app-shell{ba
   font-weight: 700;
 }
 .badge-group-name { font-weight: 600; color: var(--text); }
+.badge-earned-progress { margin: -4px 2px 9px; color: var(--muted); font-size: 11px; }
 .badge-group-meta {
   margin-left: auto;
   font-size: 12px;

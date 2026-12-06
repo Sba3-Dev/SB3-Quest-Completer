@@ -28,6 +28,12 @@ try:
     import webview
 except ImportError:
     webview = None
+try:
+    import pystray
+    from PIL import Image
+except ImportError:
+    pystray = None
+    Image = None
 
 from .bridge import WebUiBridge
 
@@ -59,7 +65,11 @@ def _normalize_badge_sections(raw_sections: Any) -> list[dict[str, Any]]:
             else:
                 continue
             if amount >= 1:
-                valid_sections.append({"type": stype, "value": amount})
+                try:
+                    earned = max(0, int(section.get("earned") or 0))
+                except (TypeError, ValueError):
+                    earned = 0
+                valid_sections.append({"type": stype, "value": amount, "earned": earned})
         elif stype == "hypesquad" and value in ("Bravery", "Brilliance", "Balance"):
             valid_sections.append({"type": stype, "value": value})
     return valid_sections
@@ -74,21 +84,27 @@ def _badge_workload_plan(
         stype = section["type"]
         value = section["value"]
         if stype == "hypesquad":
-            requested, target, unit = 1, 1, "badge"
+            requested, goal, target, earned, unit = 1, 1, 1, 0, "badge"
             batches, seconds = 1, 2.0
         elif stype == "variety":
-            requested = int(value)
+            goal = int(value)
+            earned = max(0, int(section.get("earned") or 0))
+            requested = goal - earned if earned < goal else goal
             target, unit = min(max(0, games_count), requested, BADGE_VARIETY_MAX_GAMES), "games"
             batches = max(1, (target + BADGE_VARIETY_BATCH_SIZE - 1) // BADGE_VARIETY_BATCH_SIZE)
             seconds = target / BADGE_VARIETY_GAMES_PER_SECOND
         else:
-            requested = max(0, int(value))
+            goal = max(0, int(value))
+            earned = max(0, int(section.get("earned") or 0))
+            requested = goal - earned if earned < goal else goal
             target, unit = requested, "hrs"
             batches = max(1, (target + BADGE_TIME_HOURS_PER_BATCH - 1) // BADGE_TIME_HOURS_PER_BATCH)
             seconds = target / BADGE_TIME_HOURS_PER_SECOND
         planned.append((seconds, {
             "type": stype,
             "value": value,
+            "goal": goal,
+            "earned": earned,
             "requested": requested,
             "target": target,
             "executable": target,
@@ -167,10 +183,46 @@ class WebRuntime:
         self._badge_login_queue = None
         self._badge_login_session_file: Path | None = None
         self._super_properties: str = ""
+        self.tray_icon = None
+
+    def start_tray(self) -> bool:
+        if not pystray or not Image:
+            return False
+        try:
+            icon_path = self.mina.resource_path("logo.ico")
+            with Image.open(icon_path) as source:
+                tray_image = source.convert("RGBA").resize((64, 64))
+            is_arabic = self.load_language() == "ar"
+            labels = (
+                ("تسجيل الخروج", "إغلاق الأداة بالكامل", "مسح البيانات وإعادة التشغيل")
+                if is_arabic else
+                ("Sign out", "Exit app completely", "Clear data and restart")
+            )
+            menu = pystray.Menu(
+                pystray.MenuItem(labels[0], self._tray_logout),
+                pystray.MenuItem(labels[1], self._tray_exit),
+                pystray.MenuItem(labels[2], self._tray_clear_data),
+            )
+            self.tray_icon = pystray.Icon("sb3_quest_completer", tray_image, self.mina.APP_NAME, menu)
+            self.tray_icon.run_detached()
+            return True
+        except Exception as exc:
+            print(f"[Tray] Could not start system tray icon: {exc}")
+            self.tray_icon = None
+            return False
+
+    def _tray_logout(self, _icon=None, _item=None) -> None:
+        self.logout()
+
+    def _tray_exit(self, _icon=None, _item=None) -> None:
+        self.close_window()
+
+    def _tray_clear_data(self, _icon=None, _item=None) -> None:
+        self._evaluate("window.sb3Web && window.sb3Web.clearAppDataAndRestart && window.sb3Web.clearAppDataAndRestart()")
 
     def load_language(self) -> str:
         try:
-            path = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "settings.json"
+            path = self.mina.application_data_dir() / "settings.json"
             if path.exists():
                 data = json.loads(path.read_text(encoding="utf-8"))
                 if isinstance(data, dict):
@@ -183,7 +235,7 @@ class WebRuntime:
     def save_language(self, lang: str) -> None:
         if lang not in ("en", "ar"):
             return
-        path = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "settings.json"
+        path = self.mina.application_data_dir() / "settings.json"
         try:
             data = {}
             if path.exists():
@@ -228,7 +280,7 @@ class WebRuntime:
 
     @staticmethod
     def _preferences_file() -> Path:
-        return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "settings.json"
+        return _module().application_data_dir() / "settings.json"
 
     @classmethod
     def _load_theme(cls) -> str:
@@ -513,6 +565,8 @@ class WebRuntime:
 
     def logout(self) -> None:
         self.stop_all()
+        self.stop_badge_completion()
+        self._discord_web_session = None
         self.mina.clear_discord_session()
         with self.lock:
             self.auth_generation += 1
@@ -793,7 +847,7 @@ class WebRuntime:
 
     @staticmethod
     def _history_file() -> Path:
-        return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "badge_history.json"
+        return _module().application_data_dir() / "badge_history.json"
 
     def _load_history(self) -> dict[str, Any]:
         path = self._history_file()
@@ -828,6 +882,35 @@ class WebRuntime:
             self._history_file().unlink(missing_ok=True)
         except OSError:
             pass
+        return {"ok": True}
+
+    def clear_app_data_and_restart(self) -> dict[str, Any]:
+        badge_thread = self.badge_thread
+        if badge_thread and badge_thread.is_alive():
+            self.stop_badge_completion()
+            badge_thread.join(timeout=5)
+            if badge_thread.is_alive():
+                return {"ok": False, "error": "badge_task_stopping"}
+        try:
+            root = self.mina.application_data_dir().parent
+            for folder_name in (self.mina.APP_DATA_DIR_NAME, self.mina.LEGACY_APP_DATA_DIR_NAME):
+                path = root / folder_name
+                if path.exists():
+                    shutil.rmtree(path)
+            if getattr(sys, "frozen", False):
+                command = [sys.executable, "--restart-app", str(os.getpid())]
+            else:
+                command = [sys.executable, str(Path(self.mina.__file__).resolve()), "--restart-app", str(os.getpid())]
+            env = os.environ.copy()
+            env.pop("_MEIPASS2", None)
+            env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+            kwargs: dict[str, Any] = {"cwd": str(Path(sys.executable).resolve().parent), "env": env, "close_fds": True}
+            if os.name == "nt":
+                kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            subprocess.Popen(command, **kwargs)
+        except OSError as exc:
+            return {"ok": False, "error": f"clear_or_restart_failed: {exc}"}
+        threading.Timer(0.25, self.close_window).start()
         return {"ok": True}
 
     def badge_login_state(self) -> dict[str, Any]:
@@ -1288,6 +1371,11 @@ class WebRuntime:
         self.stop_all()
         self.stop_badge_completion()
         try:
+            if self.tray_icon:
+                self.tray_icon.stop()
+        except Exception:
+            pass
+        try:
             if self._badge_login_process and self._badge_login_process.is_alive():
                 self._badge_login_process.terminate()
         except Exception:
@@ -1403,6 +1491,7 @@ def launch_web_ui() -> bool:
         on_badge_login_state=lambda: runtime_holder["runtime"].badge_login_state() if "runtime" in runtime_holder else {"authenticated": False},
         on_check_account_badges=lambda: runtime_holder["runtime"].check_account_badges() if "runtime" in runtime_holder else {"ok": False, "error": "runtime_not_ready"},
         on_clear_badge_history=lambda: runtime_holder["runtime"].clear_badge_history() if "runtime" in runtime_holder else {"ok": False, "error": "runtime_not_ready"},
+        on_clear_app_data_and_restart=lambda: runtime_holder["runtime"].clear_app_data_and_restart() if "runtime" in runtime_holder else {"ok": False, "error": "runtime_not_ready"},
     )
 
     def on_loaded() -> None:
@@ -1420,6 +1509,7 @@ def launch_web_ui() -> bool:
         )
         runtime = WebRuntime(window)
         runtime_holder["runtime"] = runtime
+        runtime.start_tray()
         window.events.loaded += on_loaded
         window.events.closed += lambda: runtime.close()
 

@@ -1,7 +1,9 @@
 import tempfile
 import threading
 import unittest
+import os
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import mina
@@ -14,6 +16,48 @@ class DiscordAuthPersistenceTests(unittest.TestCase):
         self.session_path = Path(self.temp_dir.name) / "discord_session.json"
         self.path_patch = patch.object(mina, "discord_session_file", return_value=self.session_path)
         self.path_patch.start()
+
+    def test_legacy_app_data_folder_is_migrated_to_new_name(self):
+        with tempfile.TemporaryDirectory() as root:
+            legacy = Path(root) / "Sba3Dev"
+            legacy.mkdir()
+            (legacy / "discord_session.json").write_text('{"refresh_token":"kept"}', encoding="utf-8")
+            with patch.dict(os.environ, {"LOCALAPPDATA": root}):
+                current = mina.application_data_dir()
+
+            self.assertEqual(current, Path(root) / "SB3 Quest Completer")
+            self.assertEqual((current / "discord_session.json").read_text(encoding="utf-8"), '{"refresh_token":"kept"}')
+            self.assertFalse(legacy.exists())
+
+    def test_clear_app_data_removes_both_folder_names_and_schedules_restart(self):
+        runtime = object.__new__(WebRuntime)
+        with tempfile.TemporaryDirectory() as root:
+            current = Path(root) / "SB3 Quest Completer"
+            legacy = Path(root) / "Sba3Dev"
+            current.mkdir()
+            legacy.mkdir()
+            (current / "settings.json").write_text("{}", encoding="utf-8")
+            (legacy / "discord_session.json").write_text("{}", encoding="utf-8")
+            runtime.mina = SimpleNamespace(
+                application_data_dir=lambda: current,
+                APP_DATA_DIR_NAME="SB3 Quest Completer",
+                LEGACY_APP_DATA_DIR_NAME="Sba3Dev",
+                __file__=mina.__file__,
+            )
+            runtime.badge_thread = Mock()
+            runtime.badge_thread.is_alive.side_effect = [True, False]
+            runtime.stop_badge_completion = Mock()
+            runtime.close_window = Mock()
+            with patch("webui.runtime.subprocess.Popen") as popen, patch("webui.runtime.threading.Timer") as timer:
+                result = runtime.clear_app_data_and_restart()
+
+            self.assertTrue(result["ok"])
+            self.assertFalse(current.exists())
+            self.assertFalse(legacy.exists())
+            popen.assert_called_once()
+            timer.assert_called_once()
+            runtime.stop_badge_completion.assert_called_once()
+            runtime.badge_thread.join.assert_called_once_with(timeout=5)
 
     def tearDown(self):
         self.path_patch.stop()

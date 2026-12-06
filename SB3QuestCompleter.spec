@@ -25,11 +25,17 @@ hiddenimports = [
     "clr",
     "requests",
     "pypresence",
+    "pystray",
+    "pystray._win32",
+    "win32api",
+    "win32con",
+    "win32gui",
     "session_extract",
     "science_client",
     "updater",
 ]
 hiddenimports += collect_submodules("webview")
+hiddenimports += collect_submodules("pystray")
 
 a = Analysis(
     ["mina.py"],

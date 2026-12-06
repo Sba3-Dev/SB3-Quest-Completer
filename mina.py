@@ -46,6 +46,8 @@ except ImportError:
 
 APP_NAME = "SB3 Quest Completer"
 VERSION = "1.0.8"
+APP_DATA_DIR_NAME = "SB3 Quest Completer"
+LEGACY_APP_DATA_DIR_NAME = "Sba3Dev"
 _DISCORD_SESSION_LOCK = threading.RLock()
 # Set this to the raw URL of the public update.json file in your GitHub repository.
 # Example: https://raw.githubusercontent.com/OWNER/REPO/main/update.json
@@ -390,8 +392,40 @@ def resource_path(name: str) -> Path:
     return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / name
 
 
+def application_data_dir() -> Path:
+    root = Path(os.getenv("LOCALAPPDATA", str(Path.home())))
+    current = root / APP_DATA_DIR_NAME
+    legacy = root / LEGACY_APP_DATA_DIR_NAME
+
+    def merge_directory(source: Path, destination: Path) -> None:
+        destination.mkdir(parents=True, exist_ok=True)
+        for item in list(source.iterdir()):
+            target = destination / item.name
+            if not target.exists():
+                shutil.move(str(item), str(target))
+            elif item.is_dir() and target.is_dir():
+                merge_directory(item, target)
+                item.rmdir()
+            elif item.is_file() and target.is_file():
+                if item.stat().st_mtime > target.stat().st_mtime:
+                    os.replace(item, target)
+                else:
+                    item.unlink()
+
+    if legacy.is_dir():
+        try:
+            if not current.exists():
+                legacy.rename(current)
+            else:
+                merge_directory(legacy, current)
+                legacy.rmdir()
+        except OSError:
+            return legacy
+    return current
+
+
 def discord_session_file() -> Path:
-    return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "discord_session.json"
+    return application_data_dir() / "discord_session.json"
 
 
 def load_discord_session() -> dict[str, Any]:
@@ -561,7 +595,7 @@ def discord_login() -> tuple[bool, str]:
             message = "You can close this page and return to the app."
             theme = {"accent": "#c72e49", "accent2": "#ef5c70", "bg": "#100609", "panel": "#170b12", "line": "#4a2530"}
             try:
-                settings = json.loads((Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "settings.json").read_text(encoding="utf-8"))
+                settings = json.loads((application_data_dir() / "settings.json").read_text(encoding="utf-8"))
                 if isinstance(settings, dict) and settings.get("language") == "ar":
                     language = "ar"
                     direction = "rtl"
@@ -1658,7 +1692,7 @@ class QuestCompleterApp:
             target.configure(text="SB3", fg=RED, font=("Segoe UI", 18, "bold"))
 
     def local_game_paths_file(self) -> Path:
-        return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "game_paths.json"
+        return application_data_dir() / "game_paths.json"
 
     def load_local_game_paths(self) -> dict[str, str]:
         try:
@@ -1676,7 +1710,7 @@ class QuestCompleterApp:
             pass
 
     def settings_file(self) -> Path:
-        return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "settings.json"
+        return application_data_dir() / "settings.json"
 
     def load_appearance_settings(self) -> dict[str, Any]:
         defaults: dict[str, Any] = {"font_scale": 1.0, "contrast": "calm"}
@@ -1711,7 +1745,7 @@ class QuestCompleterApp:
         self.root.tk.call("tk", "scaling", self.base_tk_scaling * scale)
 
     def runtime_icon_path(self, app_id: str) -> Path:
-        base = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Sba3Dev" / "icons"
+        base = application_data_dir() / "icons"
         return base / f"{app_id}.png"
 
     def read_local_icon(self, app_id: str) -> bytes | None:
@@ -2464,6 +2498,35 @@ class QuestCompleterApp:
 
 
 def main() -> None:
+    if "--restart-app" in sys.argv:
+        try:
+            restart_index = sys.argv.index("--restart-app")
+            parent_pid = int(sys.argv[restart_index + 1])
+        except (ValueError, IndexError):
+            parent_pid = 0
+        if os.name == "nt" and parent_pid > 0:
+            try:
+                import ctypes
+                handle = ctypes.windll.kernel32.OpenProcess(0x00100000, False, parent_pid)
+                if handle:
+                    ctypes.windll.kernel32.WaitForSingleObject(handle, 120000)
+                    ctypes.windll.kernel32.CloseHandle(handle)
+                else:
+                    time.sleep(1.0)
+            except Exception:
+                time.sleep(1.0)
+        else:
+            time.sleep(1.0)
+        command = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, str(Path(__file__).resolve())]
+        env = os.environ.copy()
+        env.pop("_MEIPASS2", None)
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        try:
+            subprocess.Popen(command, cwd=str(Path(sys.executable).resolve().parent), env=env, close_fds=True)
+        except OSError:
+            pass
+        return
+
     if "--run-game" in sys.argv:
         index = sys.argv.index("--run-game")
         stop_signal = sys.argv[index + 3] if len(sys.argv) > index + 3 else ""

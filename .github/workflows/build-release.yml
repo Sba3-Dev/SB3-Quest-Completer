@@ -43,7 +43,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: python -m pip install --upgrade pyinstaller requests pillow pypresence pywebview
+        run: python -m pip install --upgrade pyinstaller requests pillow pypresence pywebview pystray pywin32
 
       - name: Build application EXE
         shell: cmd
@@ -52,6 +52,8 @@ jobs:
           --name SB3QuestCompleter --icon "%CD%\logo.ico"
           --add-data "%CD%\logo.ico;."
           --add-data "%CD%\webui;webui"
+          --collect-all pystray --hidden-import pystray._win32
+          --hidden-import win32api --hidden-import win32con --hidden-import win32gui
           --distpath dist --workpath build --specpath build mina.py
 
       - name: Build silent updater

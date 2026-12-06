@@ -15,7 +15,7 @@ from pathlib import Path
 
 def write_log(message: str) -> None:
     try:
-        log_dir = Path(os.getenv("LOCALAPPDATA", tempfile.gettempdir())) / "Sba3Dev"
+        log_dir = Path(os.getenv("LOCALAPPDATA", tempfile.gettempdir())) / "SB3 Quest Completer"
         log_dir.mkdir(parents=True, exist_ok=True)
         with (log_dir / "updater.log").open("a", encoding="utf-8") as stream:
             stream.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n")

@@ -7,11 +7,16 @@
   const text = (v, f='') => String(v ?? f);
   const initials = n => text(n,'SB').trim().split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase() || 'SB';
   const TRANSLATIONS = {
-    en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:"Join the server to use the app. Verification may take a little longer due to Discord's algorithms.", settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.', badges_login_hint:'Sign in with Discord to use this feature.' },
+    en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:"Join the server to use the app. Verification may take a little longer due to Discord's algorithms.", settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.', badges_login_hint:'Sign in with Discord to use this feature.', clear_cache:'App data', clear_cache_note:'This deletes all saved data, including login and settings, then restarts the app.', clear_cache_button:'Clear all app data and restart', refresh_progress:'Refresh', refresh_progress_title:'Refresh badge progress' },
     ar: {
       login_desc:'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.', membership_desc:'انضم إلى الخادم لتتمكن من استخدام الأداة. قد يتأخر التحقق قليلًا بسبب خوارزميات Discord.',
       'Sign in with your Discord account to continue.':'سجّل الدخول بحساب Discord للمتابعة إلى الأداة.',
       settings_note:'خصّص لون الأداة وتحقق من وجود تحديثات.', updates:'التحديثات', check_updates:'التحقق من التحديثات', app_color:'لون الأداة', language:'اللغة',
+      clear_cache:'بيانات الأداة', clear_cache_note:'سيُحذف كل شيء محفوظ، بما فيه تسجيل الدخول والإعدادات، ثم ستُعاد تشغيل الأداة.', clear_cache_button:'مسح كل بيانات الأداة وإعادة التشغيل', refresh_progress:'تحديث', refresh_progress_title:'تحديث تقدم الشارات',
+      'App data':'بيانات الأداة', 'This deletes all saved app data, including your Discord login and settings.':'سيُحذف كل ما حُفظ للأداة، بما فيه تسجيل دخول Discord والإعدادات.', 'Clear all app data and restart':'مسح كل بيانات الأداة وإعادة التشغيل', 'Refresh':'تحديث', 'Refresh badge progress':'تحديث تقدم الشارات',
+      'Refreshing…':'جارٍ تحديث التقدم…', 'Clearing app data and restarting…':'جارٍ مسح البيانات وإعادة التشغيل…', 'Restarting…':'جارٍ إعادة التشغيل…', 'Completed:':'المكتمل:', 'games':'ألعاب', 'hours':'ساعة', 'Remaining to submit:':'المتبقي للإرسال:', 'to submit':'للإرسال',
+      'This will permanently delete the entire saved app-data folder, including your Discord login, settings, badge history and saved game paths, then restart the app. You will need to sign in again. Any running quests will also stop. Continue?':'سيحذف هذا نهائيًا مجلد بيانات الأداة بالكامل، بما فيه تسجيل دخول Discord والإعدادات وسجل الشارات ومسارات الألعاب المحفوظة، ثم يعيد تشغيل الأداة. ستحتاج إلى تسجيل الدخول مجددًا، وستتوقف المهام قيد التشغيل. هل تريد المتابعة؟',
+      'The badge task is still stopping. Try again in a moment.':'لا تزال مهمة الشارات قيد الإيقاف. حاول مجددًا بعد لحظة.', 'Could not clear app data or restart.':'تعذر مسح بيانات الأداة أو إعادة تشغيلها.',
       support_desc:'انضم إلى خادم Discord الرسمي للحصول على المساعدة والتحديثات والدعم.',
       "Join the server to use the app. Verification may take a little longer due to Discord's algorithms.":'انضم إلى الخادم لتتمكن من استخدام الأداة. قد يتأخر التحقق قليلًا بسبب خوارزميات Discord.',
       'Back to sign in':'العودة إلى تسجيل الدخول',
@@ -568,9 +573,17 @@
   function badgeSelectionEntries(selection) {
     if (!selection) return [];
     const entries = [];
-    if (selection.variety) entries.push({ type: 'variety', label: 'Game Variety', selected: selection.variety.name || selection.variety.value, requested: Number(selection.variety.value), unit: 'games' });
-    if (selection.time) entries.push({ type: 'time', label: 'Game Time', selected: selection.time.name || selection.time.value, requested: Number(selection.time.value), unit: 'hrs' });
-    if (selection.hypesquad) entries.push({ type: 'hypesquad', label: 'HypeSquad', selected: selection.hypesquad.name || selection.hypesquad.value, requested: 1, unit: 'badge' });
+    if (selection.variety) {
+      const requested = Number(selection.variety.value);
+      const earned = earnedBadgeValue('variety');
+      entries.push({ type: 'variety', label: 'Game Variety', selected: selection.variety.name || selection.variety.value, requested, earned, requestNow: requested > earned ? requested - earned : requested, unit: 'games' });
+    }
+    if (selection.time) {
+      const requested = Number(selection.time.value);
+      const earned = earnedBadgeValue('time');
+      entries.push({ type: 'time', label: 'Game Time', selected: selection.time.name || selection.time.value, requested, earned, requestNow: requested > earned ? requested - earned : requested, unit: 'hrs' });
+    }
+    if (selection.hypesquad) entries.push({ type: 'hypesquad', label: 'HypeSquad', selected: selection.hypesquad.name || selection.hypesquad.value, requested: 1, earned: 0, requestNow: 1, unit: 'badge' });
     return entries;
   }
 
@@ -578,6 +591,7 @@
     return badgeSelectionEntries(selection).map(item => ({
       type: item.type,
       value: item.type === 'hypesquad' ? selection.hypesquad.value : parseInt(selection[item.type].value, 10),
+      earned: item.earned,
     }));
   }
 
@@ -592,9 +606,12 @@
       const label = document.createElement('span');
       label.textContent = translated(item.label);
       const value = document.createElement('strong');
+      const planned = Array.isArray(plan) ? plan.find(entry => entry.type === item.type) : null;
       value.textContent = item.type === 'hypesquad'
         ? translated(item.selected)
-        : `${formatBadgeAmount(item.requested)} ${translated(item.unit)}`;
+        : planned
+          ? `${formatBadgeAmount(item.requested)} ${translated(item.unit)} · ${translated('Remaining to submit:')} ${formatBadgeAmount(planned.requested)} ${translated(item.unit)}`
+          : `${formatBadgeAmount(item.requested)} ${translated(item.unit)}`;
       const duration = document.createElement('small');
       duration.className = 'badge-confirm-duration';
       duration.textContent = `${translated('Estimated duration:')} ${plan ? formatBadgeDuration(estimates.get(item.type) || 0) : translated(estimatePending ? 'Calculating…' : 'Unavailable')}`;
@@ -617,7 +634,7 @@
     list.replaceChildren();
     badgeSelectionEntries(badgeRunSnapshot).forEach(item => {
       const result = badgeRunSummary?.sections?.[item.type] || {};
-      const requested = Math.max(0, Number(result.requested ?? item.requested) || 0);
+      const requested = Math.max(0, Number(result.requested ?? item.requestNow ?? item.requested) || 0);
       const completed = Math.max(0, Math.min(requested, Number(result.completed) || 0));
       const remaining = Math.max(0, requested - completed);
       const unit = translated(result.unit || item.unit);
@@ -716,6 +733,11 @@
       const group = document.querySelector(`.badge-group[data-section="${section}"]`);
       if (!group) return;
       const earned = earnedBadgeValue(section);
+      const progress = $(`${section}-earned`);
+      if (progress) {
+        const unit = section === 'time' ? (activeLocale === 'ar' ? 'ساعة' : 'hours') : translated('games');
+        progress.textContent = `${translated('Completed:')} ${formatBadgeAmount(earned)} ${unit}`;
+      }
       group.querySelectorAll('.badge-tile').forEach(tile => {
         const completed = Number(tile.dataset.value) <= earned;
         tile.disabled = completed;
@@ -894,26 +916,48 @@
     if (ae && state.avatar) ae.src = state.avatar;
   }
 
-  async function scanAccountBadges() {
+  async function scanAccountBadges(manual = false) {
     if (badgeScanInProgress) return;
     badgeScanInProgress = true;
-    badgeScanData = null;
+    const previousScan = badgeScanData;
+    if (!previousScan?.ok) badgeScanData = null;
+    const refreshButton = $('refresh-badges');
+    if (refreshButton) {
+      refreshButton.disabled = true;
+      refreshButton.setAttribute('aria-busy', 'true');
+      refreshButton.title = translated('Refreshing…');
+    }
+    if (manual) {
+      const status = $('badges-status');
+      if (status) { status.classList.remove('error'); status.textContent = translated('Refreshing…'); }
+    }
     document.querySelectorAll('.badge-tile, .badge-custom-input, .badge-custom-add').forEach(control => { control.disabled = true; });
+    let completed = false;
+    let scanError = null;
     try {
       const bridge = api();
-      if (!bridge?.check_account_badges) { showBadgeInlineError('Bridge not ready.'); return; }
+      if (!bridge?.check_account_badges) { scanError = 'Bridge not ready.'; showBadgeInlineError(scanError); return; }
       const result = await bridge.check_account_badges();
-      if (result?.ok) applyBadgeCompletionState(result);
-      else showBadgeInlineError('Scan failed: ' + (result?.error || 'unknown'));
+      if (result?.ok) { applyBadgeCompletionState(result); completed = true; }
+      else { scanError = 'Scan failed: ' + (result?.error || 'unknown'); showBadgeInlineError(scanError); }
     } catch (e) {
-      showBadgeInlineError('Scan failed: ' + (e?.message || String(e)));
+      scanError = 'Scan failed: ' + (e?.message || String(e));
+      showBadgeInlineError(scanError);
     } finally {
       badgeScanInProgress = false;
+      if (!completed && previousScan?.ok) applyBadgeCompletionState(previousScan);
+      if (scanError) showBadgeInlineError(scanError);
+      if (refreshButton) {
+        refreshButton.disabled = false;
+        refreshButton.removeAttribute('aria-busy');
+        refreshButton.title = translated('Refresh badge progress');
+      }
     }
   }
 
   function showBadgeLoginPanel() {
     badgeLoggedIn = false;
+    $('refresh-badges').hidden = true;
     $('badges-login-panel').hidden = false;
     $('badges-select-panel').hidden = true;
     const error = $('badges-login-status');
@@ -922,6 +966,7 @@
 
   function showBadgeSelectPanel() {
     badgeLoggedIn = true;
+    $('refresh-badges').hidden = false;
     $('badges-login-panel').hidden = true;
     $('badges-select-panel').hidden = false;
     const loginError = $('badges-login-status');
@@ -1176,9 +1221,9 @@
     badgeSelectionEntries(badgeRunSnapshot).forEach(item => {
       badgeRunSummary.sections[item.type] = {
         type: item.type,
-        requested: item.requested,
+        requested: item.requestNow ?? item.requested,
         completed: 0,
-        remaining: item.requested,
+        remaining: item.requestNow ?? item.requested,
         executable: item.requested,
         unit: item.unit,
         state: 'pending',
@@ -1295,6 +1340,29 @@
     else if (name === 'settings') { $('settings-modal').hidden = false; $('account-menu').hidden = true; }
   }
 
+  async function clearAppDataAndRestart() {
+    const confirmation = translated('This will permanently delete the entire saved app-data folder, including your Discord login, settings, badge history and saved game paths, then restart the app. You will need to sign in again. Any running quests will also stop. Continue?');
+    if (!window.confirm(confirmation)) return;
+    const button = $('clear-cache-and-restart');
+    const status = $('clear-cache-status');
+    if (button) button.disabled = true;
+    if (status) status.textContent = translated('Clearing app data and restarting…');
+    try {
+      const bridge = api();
+      if (!bridge?.clear_app_data_and_restart) throw new Error('Bridge not ready.');
+      const result = await bridge.clear_app_data_and_restart();
+      if (!result?.ok) {
+        if (result?.error === 'badge_task_stopping') throw new Error('The badge task is still stopping. Try again in a moment.');
+        throw new Error('Could not clear app data or restart.');
+      }
+      try { window.localStorage.clear(); window.sessionStorage.clear(); } catch (_) {}
+      if (status) status.textContent = translated('Restarting…');
+    } catch (error) {
+      if (status) status.textContent = translated(error?.message || 'Could not clear app data or restart.');
+      if (button) button.disabled = false;
+    }
+  }
+
   // ---- Event bindings ----
   $('search').addEventListener('input', e => { state.query = e.target.value; state.page = 0; renderGames(); });
   $('load-more').addEventListener('click', () => { state.page++; renderGames(); });
@@ -1306,6 +1374,7 @@
   $('settings-modal').addEventListener('click', e => { if (e.target.id === 'settings-modal') $('settings-modal').hidden = true; });
   document.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => applyTheme(b.dataset.theme));
   $('check-updates').onclick = checkUpdates;
+  $('clear-cache-and-restart').onclick = clearAppDataAndRestart;
   document.querySelectorAll('.language-choice').forEach(button => button.onclick = () => {
     const lang = button.dataset.lang || 'en';
     applyLanguage(lang);
@@ -1318,6 +1387,7 @@
   $('close-badges').onclick = () => { $('badges-modal').hidden = true; };
   $('badges-modal').addEventListener('click', e => { if (e.target.id === 'badges-modal') $('badges-modal').hidden = true; });
   $('badges-login-btn').addEventListener('click', loginDiscordWeb);
+  $('refresh-badges').addEventListener('click', () => scanAccountBadges(true));
   $('badges-action-btn').addEventListener('click', onBadgeActionClick);
   $('badge-confirm-back').addEventListener('click', cancelBadgeConfirmation);
   $('badge-confirm-submit').addEventListener('click', () => startBadgeCompletion(badgeConfirmationSelection));
@@ -1379,6 +1449,7 @@
     setLoginBusy,
     setHasSavedSession,
     setUserCount,
+    clearAppDataAndRestart,
   };
 
   applyTheme(state.theme);
