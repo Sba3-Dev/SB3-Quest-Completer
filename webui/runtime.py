@@ -182,7 +182,6 @@ class WebRuntime:
         self._badge_login_process = None
         self._badge_login_queue = None
         self._badge_login_session_file: Path | None = None
-        self._super_properties: str = ""
         self.tray_icon = None
 
     def start_tray(self) -> bool:
@@ -247,7 +246,6 @@ class WebRuntime:
         session = self.mina.load_discord_session()
         theme = self._load_theme()
         user = session.get("user") or {}
-        user_id = str(user.get("id") or "")
         avatar = self._discord_avatar_url(user)
         user_count = self.mina._normalized_user_count(session.get("user_count"))
         return {
@@ -827,13 +825,14 @@ class WebRuntime:
         session = open_discord_web_for_token(timeout_seconds=150)
         auth = (session.get("authorization") or "").strip()
         cookie = (session.get("cookie") or "").strip()
+        sp = (session.get("super_properties") or "").strip()
         if not auth:
             return {"ok": False, "error": "failed_to_extract_token"}
         games = list(self.games or [])[:150]
         if not games:
             return {"ok": False, "error": "no_games_loaded"}
         try:
-            client = ScienceClient(auth, cookie=cookie)
+            client = ScienceClient(auth, cookie=cookie, super_properties=sp)
             client.fetch_analytics_token()
             batches = client.claim_playtime(games, hours_per_game=50.0)
             return {"ok": True, "batches": batches, "games": len(games)}
@@ -981,6 +980,7 @@ class WebRuntime:
         session = self._discord_web_session or {}
         auth = (session.get("authorization") or "").strip()
         cookie = (session.get("cookie") or "").strip()
+        sp = (session.get("super_properties") or "").strip()
         if not auth:
             return {"ok": False, "error": "not_authenticated"}
         if not requests:
@@ -996,8 +996,8 @@ class WebRuntime:
         }
         if cookie:
             headers["Cookie"] = cookie
-        if self._super_properties:
-            headers["X-Super-Properties"] = self._super_properties
+        if sp:
+            headers["X-Super-Properties"] = sp
 
         try:
             r = requests.get("https://discord.com/api/v9/users/@me", headers=headers, timeout=15)
@@ -1243,13 +1243,16 @@ class WebRuntime:
             session = self._discord_web_session or {}
             auth = (session.get("authorization") or "").strip()
             cookie = (session.get("cookie") or "").strip()
+            sp = (session.get("super_properties") or "").strip()
             if not auth:
                 error = "not_authenticated"
                 return
 
             with self.lock:
                 games = list(self.games or [])
-            client = ScienceClient(auth, cookie=cookie)
+            
+            # تمرير البصمة هنا أيضاً
+            client = ScienceClient(auth, cookie=cookie, super_properties=sp)
             client.fetch_analytics_token()
 
             for section in sections:
