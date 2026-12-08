@@ -13,7 +13,7 @@ except ImportError:
 
 
 def extract_discord_token_from_webview(window) -> dict[str, str]:
-    """يسحب Authorization token الحقيقي من Discord Web."""
+    """يسحب Authorization token والبصمة الحقيقية من Discord Web."""
     if not window:
         return {}
 
@@ -31,8 +31,14 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
 
         try {
             let token = null;
+            let sp = null;
 
-            // 1) webpack getToken
+            // 1) محاولة سحب البصمة من LocalStorage (ديسكورد يخزنها تحت مفتاح SP)
+            try {
+                sp = localStorage.getItem('SP');
+            } catch (_) {}
+
+            // 2) webpack getToken
             try {
                 const chunk = webpackChunkdiscord_app;
                 const req = chunk.push([[Math.random()], {}, (r) => r]);
@@ -53,7 +59,7 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
                 }
             } catch (_) {}
 
-            // 2) localStorage carefully
+            // 3) localStorage carefully
             if (!token) {
                 try {
                     for (let i = 0; i < localStorage.length; i++) {
@@ -69,7 +75,7 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
                 } catch (_) {}
             }
 
-            // 3) scan webpack exports text
+            // 4) scan webpack exports text
             if (!token) {
                 try {
                     const chunk = webpackChunkdiscord_app;
@@ -92,10 +98,11 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
 
             return JSON.stringify({
                 authorization: token || "",
-                cookie: document.cookie || ""
+                cookie: document.cookie || "",
+                super_properties: sp || ""
             });
         } catch (e) {
-            return JSON.stringify({ authorization: "", cookie: "", error: String(e) });
+            return JSON.stringify({ authorization: "", cookie: "", super_properties: "", error: String(e) });
         }
     })();
     """
@@ -109,17 +116,22 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
             return {}
         auth = str(data.get("authorization") or "").strip().replace('"', "")
         if not auth or auth.startswith("{") or "locale" in auth:
-            return {"authorization": "", "cookie": str(data.get("cookie") or "").strip()}
+            return {
+                "authorization": "", 
+                "cookie": str(data.get("cookie") or "").strip(),
+                "super_properties": str(data.get("super_properties") or "").strip()
+            }
         return {
             "authorization": auth,
             "cookie": str(data.get("cookie") or "").strip(),
+            "super_properties": str(data.get("super_properties") or "").strip(),
         }
     except Exception:
         return {}
 
 
 def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, str]:
-    """يفتح Discord Web ويسحب التوكن بعد تسجيل الدخول."""
+    """يفتح Discord Web ويسحب التوكن والبصمة بعد تسجيل الدخول."""
     if not webview:
         raise RuntimeError("pywebview is required")
 
@@ -183,7 +195,6 @@ def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, str]:
         except Exception:
             pass
 
-    # main thread only
     timer = threading.Timer(max(1, timeout_seconds), close_on_timeout)
     timer.daemon = True
     timer.start()
