@@ -51,6 +51,8 @@ class ScienceClient:
             "Accept": "*/*",
             "Origin": "https://discord.com",
             "Referer": "https://discord.com/channels/@me",
+            "X-Discord-Locale": "en-US",
+            "X-Discord-Timezone": "Asia/Riyadh",
         }
         if self.super_properties:
             headers["X-Super-Properties"] = self.super_properties
@@ -95,21 +97,26 @@ class ScienceClient:
     ) -> list[dict[str, Any]]:
         now = int(time.time() * 1000)
         started = started_at or (now - duration_ms)
+        
         launch_props = {
             "application_id": str(application_id),
             "client_track_timestamp": started,
             "client_send_timestamp": now,
             "duration_tracked_ms": 0,
         }
+        
+        # هنا كان الخطأ: يجب أن يكون client_track_timestamp هو started وليس now
         heartbeat_props = {
             "application_id": str(application_id),
-            "client_track_timestamp": now,
+            "client_track_timestamp": started,
             "client_send_timestamp": now,
             "duration_tracked_ms": int(duration_ms),
         }
+        
         if executable_fingerprint:
             launch_props["executable_fingerprint"] = executable_fingerprint
             heartbeat_props["executable_fingerprint"] = executable_fingerprint
+            
         return [
             {"type": "launch_game", "properties": launch_props},
             {"type": "running_game_heartbeat", "properties": heartbeat_props},
