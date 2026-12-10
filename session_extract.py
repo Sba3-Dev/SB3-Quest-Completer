@@ -13,7 +13,7 @@ except ImportError:
 
 
 def extract_discord_token_from_webview(window) -> dict[str, str]:
-    """يسحب Authorization token والبصمة الحقيقية من Discord Web."""
+    """يسحب التوكن، البصمة، وبصمة المتصفح من Discord Web."""
     if not window:
         return {}
 
@@ -32,13 +32,11 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
         try {
             let token = null;
             let sp = null;
+            let fingerprint = null;
 
-            // 1) محاولة سحب البصمة من LocalStorage (ديسكورد يخزنها تحت مفتاح SP)
-            try {
-                sp = localStorage.getItem('SP');
-            } catch (_) {}
+            try { sp = localStorage.getItem('SP'); } catch (_) {}
+            try { fingerprint = localStorage.getItem('fingerprint'); } catch (_) {}
 
-            // 2) webpack getToken
             try {
                 const chunk = webpackChunkdiscord_app;
                 const req = chunk.push([[Math.random()], {}, (r) => r]);
@@ -59,7 +57,6 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
                 }
             } catch (_) {}
 
-            // 3) localStorage carefully
             if (!token) {
                 try {
                     for (let i = 0; i < localStorage.length; i++) {
@@ -75,34 +72,14 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
                 } catch (_) {}
             }
 
-            // 4) scan webpack exports text
-            if (!token) {
-                try {
-                    const chunk = webpackChunkdiscord_app;
-                    const req = chunk.push([[Math.random()], {}, (r) => r]);
-                    chunk.pop();
-                    for (const id in req.c) {
-                        try {
-                            const exp = req.c[id] && req.c[id].exports;
-                            if (!exp) continue;
-                            const raw = JSON.stringify(exp);
-                            const match = raw && raw.match(/"(mfa\.[A-Za-z0-9_-]+|[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,})"/);
-                            if (match && looksLikeToken(match[1])) {
-                                token = match[1];
-                                break;
-                            }
-                        } catch (_) {}
-                    }
-                } catch (_) {}
-            }
-
             return JSON.stringify({
                 authorization: token || "",
                 cookie: document.cookie || "",
-                super_properties: sp || ""
+                super_properties: sp || "",
+                fingerprint: fingerprint || ""
             });
         } catch (e) {
-            return JSON.stringify({ authorization: "", cookie: "", super_properties: "", error: String(e) });
+            return JSON.stringify({ authorization: "", cookie: "", super_properties: "", fingerprint: "", error: String(e) });
         }
     })();
     """
@@ -119,19 +96,21 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
             return {
                 "authorization": "", 
                 "cookie": str(data.get("cookie") or "").strip(),
-                "super_properties": str(data.get("super_properties") or "").strip()
+                "super_properties": str(data.get("super_properties") or "").strip(),
+                "fingerprint": str(data.get("fingerprint") or "").strip(),
             }
         return {
             "authorization": auth,
             "cookie": str(data.get("cookie") or "").strip(),
             "super_properties": str(data.get("super_properties") or "").strip(),
+            "fingerprint": str(data.get("fingerprint") or "").strip(),
         }
     except Exception:
         return {}
 
 
 def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, str]:
-    """يفتح Discord Web ويسحب التوكن والبصمة بعد تسجيل الدخول."""
+    """يفتح Discord Web ويسحب البيانات بعد تسجيل الدخول."""
     if not webview:
         raise RuntimeError("pywebview is required")
 
