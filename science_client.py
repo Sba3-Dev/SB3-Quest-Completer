@@ -5,6 +5,7 @@ import random
 import time
 import math
 import hashlib
+import uuid
 from typing import Any, Callable
 
 try:
@@ -15,6 +16,7 @@ except ImportError:
 
 SCIENCE_URL = "https://discord.com/api/v9/science"
 ME_ANALYTICS_URL = "https://discord.com/api/v9/users/@me?with_analytics_token=true"
+DETECTABLE_URL = "https://discord.com/api/v10/applications/detectable"
 HYPESQUAD_URL = "https://discord.com/api/v9/hypesquad/online"
 
 DEFAULT_BROWSER_UA = (
@@ -77,7 +79,7 @@ class ScienceClient:
         data = resp.json()
         token = data.get("analytics_token")
         if not token:
-            raise RuntimeError("No analytics_token returned.")
+            raise RuntimeError("No analytics_token returned. Enable 'Use data to personalize my Discord experience' in Privacy settings.")
         self.analytics_token = token
         return token
 
@@ -120,12 +122,16 @@ class ScienceClient:
         started = started_at or (now - duration_ms)
         fingerprint = ScienceClient._generate_stable_fingerprint(application_id)
         
+        # إنشاء معرف جلسة فريد لكل لعبة
+        session_id = str(uuid.uuid4())
+
         launch_props = {
             "application_id": str(application_id),
             "client_track_timestamp": started,
             "client_send_timestamp": now,
             "duration_tracked_ms": 0,
-            "executable_fingerprint": fingerprint
+            "executable_fingerprint": fingerprint,
+            "client_heartbeat_session_id": session_id,
         }
         
         heartbeat_props = {
@@ -133,7 +139,8 @@ class ScienceClient:
             "client_track_timestamp": started,
             "client_send_timestamp": now,
             "duration_tracked_ms": int(duration_ms),
-            "executable_fingerprint": fingerprint
+            "executable_fingerprint": fingerprint,
+            "client_heartbeat_session_id": session_id,
         }
         
         return [
