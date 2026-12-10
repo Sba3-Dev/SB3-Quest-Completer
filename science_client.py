@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import random
 import time
-import uuid
 import math
 import hashlib
 from typing import Any, Callable
@@ -16,13 +15,12 @@ except ImportError:
 
 SCIENCE_URL = "https://discord.com/api/v9/science"
 ME_ANALYTICS_URL = "https://discord.com/api/v9/users/@me?with_analytics_token=true"
-DETECTABLE_URL = "https://discord.com/api/v10/applications/detectable"
 HYPESQUAD_URL = "https://discord.com/api/v9/hypesquad/online"
 
-DEFAULT_UA = (
+DEFAULT_BROWSER_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/131.0.0.0 Safari/537.36"
+    "Chrome/122.0.0.0 Safari/537.36"
 )
 
 
@@ -33,16 +31,26 @@ class ScienceClient:
         *,
         cookie: str = "",
         super_properties: str = "",
-        user_agent: str = DEFAULT_UA,
+        fingerprint: str = "",
+        user_agent: str = DEFAULT_BROWSER_UA,
     ) -> None:
         if not requests:
             raise RuntimeError("requests is required")
         self.authorization = authorization.strip()
         self.cookie = cookie.strip()
         self.super_properties = super_properties.strip()
+        self.fingerprint = fingerprint.strip()
         self.user_agent = user_agent
         self.analytics_token: str | None = None
         self._session = requests.Session()
+
+        if self.super_properties:
+            try:
+                sp_data = json.loads(self.super_properties)
+                if isinstance(sp_data, dict) and sp_data.get("browser_user_agent"):
+                    self.user_agent = str(sp_data["browser_user_agent"])
+            except Exception:
+                pass
 
     def _headers(self) -> dict[str, str]:
         headers = {
@@ -57,6 +65,8 @@ class ScienceClient:
         }
         if self.super_properties:
             headers["X-Super-Properties"] = self.super_properties
+        if self.fingerprint:
+            headers["X-Fingerprint"] = self.fingerprint
         if self.cookie:
             headers["Cookie"] = self.cookie
         return headers
@@ -67,20 +77,19 @@ class ScienceClient:
         data = resp.json()
         token = data.get("analytics_token")
         if not token:
-            raise RuntimeError(
-                "No analytics_token returned. Enable "
-                "'Use data to personalize my Discord experience' in Privacy settings."
-            )
+            raise RuntimeError("No analytics_token returned.")
         self.analytics_token = token
         return token
 
     def post_events(self, events: list[dict[str, Any]]) -> int:
         if not self.analytics_token:
             self.fetch_analytics_token()
+        if not events:
+            return 204
+            
         payload = {"token": self.analytics_token, "events": events}
         
-        retries = 3
-        for attempt in range(retries):
+        for attempt in range(3):
             resp = self._session.post(
                 SCIENCE_URL,
                 headers=self._headers(),
@@ -90,18 +99,14 @@ class ScienceClient:
             if resp.status_code in (200, 204):
                 return resp.status_code
             elif resp.status_code == 429:
-                # Rate limit hit, wait and retry
-                wait_time = random.uniform(2.0, 5.0)
-                time.sleep(wait_time)
+                time.sleep(random.uniform(3.0, 6.0))
                 continue
             else:
                 raise RuntimeError(f"science failed: HTTP {resp.status_code} -> {resp.text[:300]}")
-        
-        raise RuntimeError("science failed after retries (Rate Limited)")
+        return 429
 
     @staticmethod
     def _generate_stable_fingerprint(app_id: str) -> str:
-        # Creates a consistent, unique hash for each game ID (looks like a real exe fingerprint)
         return hashlib.md5(f"sb3_{app_id}_fp".encode()).hexdigest()
 
     @staticmethod
@@ -113,7 +118,6 @@ class ScienceClient:
     ) -> list[dict[str, Any]]:
         now = int(time.time() * 1000)
         started = started_at or (now - duration_ms)
-        
         fingerprint = ScienceClient._generate_stable_fingerprint(application_id)
         
         launch_props = {
@@ -124,7 +128,6 @@ class ScienceClient:
             "executable_fingerprint": fingerprint
         }
         
-        # تم إصلاح التواريخ هنا لتبدو منطقية لديسكورد
         heartbeat_props = {
             "application_id": str(application_id),
             "client_track_timestamp": started,
@@ -144,76 +147,73 @@ class ScienceClient:
         *,
         total_hours: float,
         target_duration_seconds: float,
-        hours_per_batch: float = 28.0,
-        min_interval_seconds: float = 0.0,
         progress_callback: Callable[[int, int], None] | None = None,
         game_callback: Callable[[str, float], None] | None = None,
         stop_check: Callable[[], bool] | None = None,
     ) -> int:
-        if total_hours <= 0 or hours_per_batch <= 0:
+        if total_hours <= 0 or not games:
             return 0
-        if not games:
-            raise ValueError("No games are available for playtime")
             
-        valid_games = [
-            (game, str(game.get("id") or game.get("application_id") or ""))
-            for game in games
-        ]
-        valid_games = [(game, app_id) for game, app_id in valid_games if app_id]
-        if not valid_games:
-            raise ValueError("No games are available for playtime")
-            
-        unique_games = []
-        seen_ids = set()
-        for game, app_id in valid_games:
-            if app_id not in seen_ids:
-                unique_games.append((game, app_id))
-                seen_ids.add(app_id)
-                
+        valid_games = [(g, str(g.get("id") or "")) for g in games if str(g.get("id") or "")]
+        unique_games = list({app_id: g for g, app_id in valid_games}.values())
         if not unique_games:
-            raise ValueError("No games are available for playtime")
-            
-        batch_count = max(1, math.ceil(total_hours / hours_per_batch))
-        
-        # حساب وقت الانتظار الأساسي
-        base_interval = max(min_interval_seconds, target_duration_seconds / max(1, batch_count - 1))
-        
-        started = time.monotonic()
+            return 0
+
+        started_time = time.monotonic()
         sent_hours = 0.0
+        sent_events = 0
+        avg_hours_per_event = 9.0
         
-        for index in range(batch_count):
-            if index:
-                # إضافة Jitter عشوائي (اهتزاز) بنسبة 20% لكي لا تبدو الطلبات آلية
-                jitter = base_interval * random.uniform(-0.2, 0.2)
-                sleep_time = max(0.1, base_interval + jitter)
-                
-                deadline = started + (base_interval * index)
-                while deadline > time.monotonic():
-                    if stop_check and stop_check():
-                        return index
-                    time.sleep(min(0.1, deadline - time.monotonic()))
-                    
+        while sent_hours < total_hours:
             if stop_check and stop_check():
-                return index
+                break
+
+            chunk_size = random.randint(5, 15)
+            events = []
+
+            for _ in range(chunk_size):
+                if sent_hours >= total_hours:
+                    break
+                    
+                game = random.choice(unique_games)
+                app_id = str(game.get("id"))
+
+                event_hours = random.uniform(6.0, 12.0)
+                if sent_hours + event_hours > total_hours:
+                    event_hours = total_hours - sent_hours
+
+                duration_ms = int(event_hours * 3600 * 1000)
+                events.extend(self.build_launch_and_heartbeat(app_id, duration_ms=duration_ms))
                 
-            _game, app_id = unique_games[index % len(unique_games)]
-            batch_hours = min(hours_per_batch, total_hours - sent_hours)
-            duration_ms = int(batch_hours * 3600 * 1000)
-            
-            events = self.build_launch_and_heartbeat(
-                app_id,
-                duration_ms=duration_ms,
-            )
-            
-            self.post_events(events)
-            sent_hours += batch_hours
-            
-            if game_callback:
-                game_callback(app_id, batch_hours)
-            if progress_callback:
-                progress_callback(index + 1, batch_count)
+                if game_callback:
+                    game_callback(app_id, event_hours)
                 
-        return batch_count
+                sent_hours += event_hours
+                sent_events += 1
+
+            if events:
+                self.post_events(events)
+                if progress_callback:
+                    progress_callback(int(sent_hours), int(total_hours))
+
+            if sent_hours < total_hours:
+                elapsed_time = time.monotonic() - started_time
+                remaining_ratio = (total_hours - sent_hours) / total_hours
+                expected_remaining_time = target_duration_seconds * remaining_ratio
+                remaining_events_estimate = (total_hours - sent_hours) / avg_hours_per_event
+                remaining_chunks_estimate = max(1, remaining_events_estimate / 10)
+                
+                ideal_sleep = expected_remaining_time / remaining_chunks_estimate
+                jitter = random.uniform(-0.3, 0.3) * ideal_sleep
+                sleep_time = max(0.5, ideal_sleep + jitter)
+
+                deadline = time.monotonic() + sleep_time
+                while time.monotonic() < deadline:
+                    if stop_check and stop_check():
+                        break
+                    time.sleep(0.1)
+
+        return sent_events
 
     def claim_variety_batched(
         self,
@@ -221,28 +221,22 @@ class ScienceClient:
         *,
         max_games: int = 100,
         target_duration_seconds: float = 30.0,
-        min_interval_seconds: float = 0.0,
         progress_callback: Callable[[int, int], None] | None = None,
         stop_check: Callable[[], bool] | None = None,
     ) -> int:
         if not games:
             return 0
         target_games = games[:max_games]
-        valid_games = [
-            (game, str(game.get("id") or game.get("application_id") or ""))
-            for game in target_games
-        ]
-        valid_games = [(game, app_id) for game, app_id in valid_games if app_id]
+        valid_games = [(g, str(g.get("id") or "")) for g in target_games if str(g.get("id") or "")]
         if not valid_games:
             return 0
             
-        base_interval = max(min_interval_seconds, target_duration_seconds / max(1, len(valid_games) - 1))
+        interval = max(1.0, target_duration_seconds / max(1, len(valid_games) - 1))
         started = time.monotonic()
         
         for index, (game, app_id) in enumerate(valid_games):
-            if index:
-                jitter = base_interval * random.uniform(-0.2, 0.2)
-                deadline = started + (base_interval * index)
+            if index > 0:
+                deadline = started + (interval * index)
                 while deadline > time.monotonic():
                     if stop_check and stop_check():
                         return index
@@ -250,10 +244,7 @@ class ScienceClient:
             if stop_check and stop_check():
                 return index
                 
-            events = self.build_launch_and_heartbeat(
-                app_id,
-                duration_ms=60_000, # دقيقة واحدة لكل لعبة للتنوع
-            )
+            events = self.build_launch_and_heartbeat(app_id, duration_ms=60_000)
             self.post_events(events)
             if progress_callback:
                 progress_callback(index + 1, len(valid_games))
@@ -272,5 +263,5 @@ class ScienceClient:
             timeout=15,
         )
         if resp.status_code not in (200, 204):
-            raise RuntimeError(f"HypeSquad failed: HTTP {resp.status_code} -> {resp.text[:300]}")
+            raise RuntimeError(f"HypeSquad failed: HTTP {resp.status_code}")
         return True
