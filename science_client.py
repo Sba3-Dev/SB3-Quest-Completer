@@ -6,6 +6,7 @@ import time
 import math
 import hashlib
 import uuid
+import base64
 from typing import Any, Callable
 
 try:
@@ -16,7 +17,6 @@ except ImportError:
 
 SCIENCE_URL = "https://discord.com/api/v9/science"
 ME_ANALYTICS_URL = "https://discord.com/api/v9/users/@me?with_analytics_token=true"
-DETECTABLE_URL = "https://discord.com/api/v10/applications/detectable"
 HYPESQUAD_URL = "https://discord.com/api/v9/hypesquad/online"
 
 DEFAULT_BROWSER_UA = (
@@ -54,6 +54,30 @@ class ScienceClient:
             except Exception:
                 pass
 
+    def _patch_super_properties(self):
+        if not self.super_properties:
+            return
+        try:
+            try:
+                decoded = base64.b64decode(self.super_properties).decode('utf-8')
+                sp_data = json.loads(decoded)
+                is_base64 = True
+            except Exception:
+                sp_data = json.loads(self.super_properties)
+                is_base64 = False
+
+            if isinstance(sp_data, dict):
+                sp_data["launch_signature"] = "477bea01-90cb-422d-9a38-aaa66ed3e25e"
+                sp_data["client_launch_id"] = str(uuid.uuid4())
+                
+                new_sp = json.dumps(sp_data)
+                if is_base64:
+                    new_sp = base64.b64encode(new_sp.encode('utf-8')).decode('utf-8')
+                
+                self.super_properties = new_sp
+        except Exception:
+            pass
+
     def _headers(self) -> dict[str, str]:
         headers = {
             "Authorization": self.authorization,
@@ -79,7 +103,7 @@ class ScienceClient:
         data = resp.json()
         token = data.get("analytics_token")
         if not token:
-            raise RuntimeError("No analytics_token returned. Enable 'Use data to personalize my Discord experience' in Privacy settings.")
+            raise RuntimeError("No analytics_token returned. Enable 'Use data to personalize my Discord experience'.")
         self.analytics_token = token
         return token
 
@@ -121,8 +145,6 @@ class ScienceClient:
         now = int(time.time() * 1000)
         started = started_at or (now - duration_ms)
         fingerprint = ScienceClient._generate_stable_fingerprint(application_id)
-        
-        # إنشاء معرف جلسة فريد لكل لعبة
         session_id = str(uuid.uuid4())
 
         launch_props = {
@@ -166,18 +188,19 @@ class ScienceClient:
         if not unique_games:
             return 0
 
+        self._patch_super_properties()
         started_time = time.monotonic()
         sent_hours = 0.0
         sent_events = 0
-        avg_hours_per_event = 9.0
+        
+        # إرسال 50 لعبة في الطلب الواحد (لتسريع الإرسال)
+        chunk_size = 50 
         
         while sent_hours < total_hours:
             if stop_check and stop_check():
                 break
 
-            chunk_size = random.randint(5, 15)
             events = []
-
             for _ in range(chunk_size):
                 if sent_hours >= total_hours:
                     break
@@ -185,7 +208,8 @@ class ScienceClient:
                 game = random.choice(unique_games)
                 app_id = str(game.get("id"))
 
-                event_hours = random.uniform(6.0, 12.0)
+                # عشوائية بين 10 و 20 ساعة
+                event_hours = random.uniform(10.0, 20.0)
                 if sent_hours + event_hours > total_hours:
                     event_hours = total_hours - sent_hours
 
@@ -207,11 +231,11 @@ class ScienceClient:
                 elapsed_time = time.monotonic() - started_time
                 remaining_ratio = (total_hours - sent_hours) / total_hours
                 expected_remaining_time = target_duration_seconds * remaining_ratio
-                remaining_events_estimate = (total_hours - sent_hours) / avg_hours_per_event
-                remaining_chunks_estimate = max(1, remaining_events_estimate / 10)
                 
+                remaining_chunks_estimate = max(1, (total_hours - sent_hours) / 15.0 / chunk_size)
                 ideal_sleep = expected_remaining_time / remaining_chunks_estimate
-                jitter = random.uniform(-0.3, 0.3) * ideal_sleep
+                
+                jitter = random.uniform(-0.2, 0.2) * ideal_sleep
                 sleep_time = max(0.5, ideal_sleep + jitter)
 
                 deadline = time.monotonic() + sleep_time
@@ -238,6 +262,7 @@ class ScienceClient:
         if not valid_games:
             return 0
             
+        self._patch_super_properties()
         interval = max(1.0, target_duration_seconds / max(1, len(valid_games) - 1))
         started = time.monotonic()
         
@@ -263,6 +288,7 @@ class ScienceClient:
         house_id = house_ids.get(house)
         if not house_id:
             raise ValueError(f"Invalid HypeSquad house: {house}")
+        self._patch_super_properties()
         resp = self._session.post(
             HYPESQUAD_URL,
             headers=self._headers(),
