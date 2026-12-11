@@ -101,7 +101,8 @@
       'No verified PC launcher found':'لم يتم العثور على مشغّل ألعاب موثوق على الحاسوب', 'Launch failed:':'فشل التشغيل:',
       'Clear all app data?':'هل تريد مسح كل بيانات الأداة؟',
       'This permanently deletes your saved app data, including your Discord login, settings, badge history and saved game paths. The app will restart, and any running quests will stop. You will need to sign in again.':'سيؤدي ذلك إلى حذف جميع بيانات الأداة المحفوظة نهائيًا، بما فيها تسجيل دخول Discord والإعدادات وسجل الشارات ومسارات الألعاب المحفوظة. ستُعاد تشغيل الأداة وستتوقف المهام الجارية، وستحتاج إلى تسجيل الدخول مجددًا.',
-      'Delete data and restart':'مسح البيانات وإعادة التشغيل'
+      'Delete data and restart':'مسح البيانات وإعادة التشغيل',
+      'Badge requests submitted successfully':'تم إرسال طلبات الشارات بنجاح'
     }
   };
   let activeLocale = storage.get('sb3-lang', 'en');
@@ -262,7 +263,6 @@
   }
 
   function setMembershipBusy(busy, message = '') {
-    // Keep compatibility with backend callbacks without showing text under Join.
   }
 
   function setLoginBusy(busy) {
@@ -1189,15 +1189,23 @@
     refreshBadgeCountdown();
   };
 
+  // دالة تزامن شريط التقدم
   function updateBadgeOverallProgress() {
-    const elapsedSeconds = badgeOverallStartedAt ? Math.max(0, (Date.now() - badgeOverallStartedAt) / 1000) : 0;
-    const percentage = badgePlanSeconds > 0
-      ? Math.max(0, Math.min(100, elapsedSeconds / badgePlanSeconds * 100))
-      : 0;
+    const totalSeconds = badgePlanSeconds;
+    if (totalSeconds <= 0) return;
+    
+    const remaining = Math.max(0, (badgeOverallDeadline - Date.now()) / 1000);
+    const elapsed = totalSeconds - remaining;
+    const percentage = Math.max(0, Math.min(100, (elapsed / totalSeconds) * 100));
+    
     const overallBar = $('badge-overall-bar');
-    if (overallBar) { overallBar.max = 100; overallBar.value = percentage; }
-    if ($('badge-overall-percent')) $('badge-overall-percent').textContent = `${formatBadgePercentage(percentage)}%`;
-    return percentage;
+    if (overallBar) { 
+      overallBar.max = 100; 
+      overallBar.value = percentage; 
+    }
+    if ($('badge-overall-percent')) {
+      $('badge-overall-percent').textContent = `${formatBadgePercentage(percentage)}%`;
+    }
   }
 
   function startBadgeCompletion(confirmedSelection = badgeConfirmationSelection) {
@@ -1311,11 +1319,13 @@
     showBadgeInlineError('Error: ' + message);
   };
 
+  // دالة النجاح والفشل
   window.badgeCompletionDone = function(summary) {
     summary = summary && typeof summary === 'object' ? summary : { status: 'success' };
     badgeRunSummary ||= { sections: {} };
     badgeRunSummary.sections ||= {};
     badgeRunSummary.status = summary.status || 'success';
+    
     if (Array.isArray(summary.sections)) {
       summary.sections.forEach(result => {
         if (!result?.type) return;
@@ -1325,15 +1335,28 @@
     badgeRunSummary.error = summary.error || null;
     setBadgeButton('idle');
     $('badges-select-panel').classList.remove('badge-selection-locked');
+    
+    // التحقق من اكتمال العملية
     const allSubmitted = badgeSelectionEntries(badgeRunSnapshot).length > 0
       && badgeSelectionEntries(badgeRunSnapshot).every(item => {
         const result = badgeRunSummary.sections[item.type] || {};
         const requested = Math.max(0, Number(result.requested ?? item.requested) || 0);
         return requested > 0 && Number(result.completed) >= requested;
       });
+
     const showSuccessToast = badgeRunSummary.status === 'success' && allSubmitted;
+    
+    // إعادة تعيين الواجهة
     resetBadgeRunView();
-    if (showSuccessToast) toast('Badge requests submitted successfully');
+    
+    // إظهار الرسالة للمستخدم
+    if (showSuccessToast) {
+      toast(translated('Badge requests submitted successfully'));
+    } else if (badgeRunSummary.status === 'cancelled') {
+      toast(translated('Request cancelled. Successfully submitted counts remain visible.'));
+    } else if (badgeRunSummary.status === 'failed' || badgeRunSummary.error) {
+      toast(translated('Some requests were not submitted. Review the completed and remaining counts below.'));
+    }
   };
   // ========== [نهاية نظام الشارات] ==========
 
