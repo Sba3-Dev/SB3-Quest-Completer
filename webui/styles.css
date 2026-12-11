@@ -707,3 +707,25 @@ html[data-lang="ar"] .badge-nav-right { right: auto; left: 2px; }
   .clear-data-confirm-modal { padding: 21px 18px; }
   .clear-data-confirm-actions { flex-direction: column; }
 }
+/* حواف ناعمة للنافذة */
+html, body {
+  border-radius: 12px !important;
+  overflow: hidden !important;
+}
+
+.app-shell, .screen {
+  border-radius: 12px !important;
+}
+
+/* تحسين مظهر شريط التقدم */
+progress {
+  border-radius: 6px;
+  overflow: hidden;
+}
+progress::-webkit-progress-bar {
+  border-radius: 6px;
+}
+progress::-webkit-progress-value {
+  border-radius: 6px;
+  transition: width 0.5s ease-out;
+}
