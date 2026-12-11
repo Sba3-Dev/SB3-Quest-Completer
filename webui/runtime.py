@@ -14,9 +14,9 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
-# 1. تم تعديل السرعة هنا: 5000 ساعة / 12 = 416 ثانية (تقريباً 7 دقائق)
+# 1. تعديل السرعة: 5000 ساعة / 27.7 = 180 ثانية (3 دقائق)
 BADGE_VARIETY_GAMES_PER_SECOND = 10.0
-BADGE_TIME_HOURS_PER_SECOND = 12.0 
+BADGE_TIME_HOURS_PER_SECOND = 27.7 
 BADGE_TIME_HOURS_PER_BATCH = 8
 BADGE_VARIETY_BATCH_SIZE = 10
 BADGE_VARIETY_MAX_GAMES = 100
@@ -1246,7 +1246,7 @@ class WebRuntime:
             auth = (session.get("authorization") or "").strip()
             cookie = (session.get("cookie") or "").strip()
             sp = (session.get("super_properties") or "").strip()
-            fp = (session.get("fingerprint") or "").strip() # 2. سحب البصمة
+            fp = (session.get("fingerprint") or "").strip() 
             if not auth:
                 error = "not_authenticated"
                 return
@@ -1254,7 +1254,6 @@ class WebRuntime:
             with self.lock:
                 games = list(self.games or [])
             
-            # 2. تمرير البصمة هنا
             client = ScienceClient(auth, cookie=cookie, super_properties=sp, fingerprint=fp)
             client.fetch_analytics_token()
 
@@ -1291,7 +1290,6 @@ class WebRuntime:
                             variety_games,
                             max_games=BADGE_VARIETY_MAX_GAMES,
                             target_duration_seconds=executable / BADGE_VARIETY_GAMES_PER_SECOND,
-                            # 3. تم حذف min_interval_seconds لأنها لم تعد موجودة
                             progress_callback=lambda current, _total: report_variety_progress(current),
                             stop_check=self.badge_stop_event.is_set,
                         )
@@ -1326,9 +1324,8 @@ class WebRuntime:
                             available_games,
                             total_hours=total_hours,
                             target_duration_seconds=total_hours / BADGE_TIME_HOURS_PER_SECOND,
-                            # 3. تم حذف hours_per_batch و min_interval_seconds لأنها لم تعد موجودة
                             progress_callback=lambda current, _total: report_time_progress(
-                                min(total_hours, current) # تم إزالة الضرب في BADGE_TIME_HOURS_PER_BATCH
+                                min(total_hours, current) 
                             ),
                             game_callback=lambda game_id, hours: self._bump_history(hours=int(hours), game_id=game_id),
                             stop_check=self.badge_stop_event.is_set,
