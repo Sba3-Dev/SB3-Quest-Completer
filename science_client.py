@@ -48,8 +48,7 @@ class ScienceClient:
         self._session = requests.Session()
         self._init_sp()
 
-    # ===== SP Decoding & Initialisation =====
-    def _decode_sp(self) -> dict | None:
+    def _decode_sp(self):
         if not self.super_properties:
             return None
         try:
@@ -71,26 +70,19 @@ class ScienceClient:
         sp_data = self._decode_sp()
         if not isinstance(sp_data, dict):
             return
-
-        # 1) استخراج UA الحقيقي من البصمة (هذا هو الإصلاح الأهم)
         real_ua = sp_data.get("browser_user_agent")
         if real_ua and isinstance(real_ua, str) and len(real_ua) > 20:
             self.user_agent = real_ua
-
-        # 2) حقن الحقول الناقصة (desktop fields) لطلبات /science
         if "launch_signature" not in sp_data:
             sp_data["launch_signature"] = "477bea01-90cb-422d-9a38-aaa66ed3e25e"
         if "client_launch_id" not in sp_data:
             sp_data["client_launch_id"] = str(uuid.uuid4())
-
-        # 3) إعادة التشفير بـ Base64
         try:
             encoded = base64.b64encode(json.dumps(sp_data).encode('utf-8')).decode('utf-8')
             self.super_properties = encoded
         except Exception:
             pass
 
-    # ===== Headers =====
     def _headers(self) -> dict[str, str]:
         headers = {
             "Authorization": self.authorization,
@@ -110,48 +102,18 @@ class ScienceClient:
             headers["Cookie"] = self.cookie
         return headers
 
-    # ===== Diagnostics =====
-    def diagnose(self) -> dict[str, Any]:
-        result: dict[str, Any] = {
-            "ua": self.user_agent,
-            "sp_len": len(self.super_properties),
-            "fp_len": len(self.fingerprint),
-            "cookie_len": len(self.cookie),
-            "auth_ok": False,
-            "analytics_ok": False,
-            "error": None,
-        }
-        try:
-            r = self._session.get(ME_URL, headers=self._headers(), timeout=15)
-            result["auth_status"] = r.status_code
-            result["auth_ok"] = r.status_code == 200
-            if r.status_code == 401:
-                result["error"] = "auth_401 (token rejected)"
-            elif r.status_code == 403:
-                result["error"] = "auth_403 (cloudflare or fingerprint)"
-        except Exception as exc:
-            result["error"] = f"auth_exception: {exc}"
-            return result
-        if result["auth_ok"]:
-            try:
-                self.fetch_analytics_token()
-                result["analytics_ok"] = True
-            except Exception as exc:
-                result["error"] = str(exc)
-        return result
-
-    # ===== Core API =====
     def fetch_analytics_token(self) -> str:
         resp = self._session.get(ME_ANALYTICS_URL, headers=self._headers(), timeout=15)
         if resp.status_code == 401:
-            raise RuntimeError("401 Unauthorized - token rejected (UA/SP mismatch?)")
+            raise RuntimeError(f"401 Unauthorized (token/UA mismatch): {resp.text[:200]}")
         if resp.status_code == 403:
-            raise RuntimeError("403 Forbidden - Cloudflare/session rejected")
-        resp.raise_for_status()
+            raise RuntimeError(f"403 Forbidden (Cloudflare/session): {resp.text[:200]}")
+        if resp.status_code != 200:
+            raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:200]}")
         data = resp.json()
         token = data.get("analytics_token")
         if not token:
-            raise RuntimeError("No analytics_token returned. Enable analytics in Privacy settings.")
+            raise RuntimeError("missing_analytics_token: Enable 'Use data to personalize my Discord experience' in Privacy settings.")
         self.analytics_token = token
         return token
 
@@ -163,37 +125,34 @@ class ScienceClient:
         payload = {"token": self.analytics_token, "events": events}
         for attempt in range(3):
             resp = self._session.post(
-                SCIENCE_URL,
-                headers=self._headers(),
-                data=json.dumps(payload),
-                timeout=20,
+                SCIENCE_URL, headers=self._headers(),
+                data=json.dumps(payload), timeout=20,
             )
             if resp.status_code in (200, 204):
                 return resp.status_code
             elif resp.status_code == 429:
                 time.sleep(random.uniform(3.0, 6.0))
                 continue
+            elif resp.status_code == 401:
+                raise RuntimeError(f"401 Unauthorized in post_events: {resp.text[:200]}")
+            elif resp.status_code == 403:
+                raise RuntimeError(f"403 Forbidden in post_events: {resp.text[:200]}")
             else:
                 raise RuntimeError(f"science failed: HTTP {resp.status_code} -> {resp.text[:300]}")
         return 429
 
-    # ===== Events =====
     @staticmethod
     def _generate_stable_fingerprint(app_id: str) -> str:
         return hashlib.md5(f"sb3_{app_id}_fp".encode()).hexdigest()
 
     @staticmethod
     def build_launch_and_heartbeat(
-        application_id: str,
-        *,
-        duration_ms: int,
-        started_at: int | None = None,
+        application_id: str, *, duration_ms: int, started_at: int | None = None,
     ) -> list[dict[str, Any]]:
         now = int(time.time() * 1000)
         started = started_at or (now - duration_ms)
         fingerprint = ScienceClient._generate_stable_fingerprint(application_id)
         session_id = str(uuid.uuid4())
-
         launch_props = {
             "application_id": str(application_id),
             "client_track_timestamp": started,
@@ -215,13 +174,9 @@ class ScienceClient:
             {"type": "running_game_heartbeat", "properties": heartbeat_props},
         ]
 
-    # ===== Playtime =====
     def claim_playtime_batched(
-        self,
-        games: list[dict[str, Any]],
-        *,
-        total_hours: float,
-        target_duration_seconds: float,
+        self, games: list[dict[str, Any]], *,
+        total_hours: float, target_duration_seconds: float,
         progress_callback: Callable[[int, int], None] | None = None,
         game_callback: Callable[[str, float], None] | None = None,
         stop_check: Callable[[], bool] | None = None,
@@ -232,12 +187,10 @@ class ScienceClient:
         unique_games = list({app_id: g for g, app_id in valid_games}.values())
         if not unique_games:
             return 0
-
         started_time = time.monotonic()
         sent_hours = 0.0
         sent_events = 0
         chunk_size = 50
-
         while sent_hours < total_hours:
             if stop_check and stop_check():
                 break
@@ -275,13 +228,9 @@ class ScienceClient:
                     time.sleep(0.1)
         return sent_events
 
-    # ===== Variety =====
     def claim_variety_batched(
-        self,
-        games: list[dict[str, Any]],
-        *,
-        max_games: int = 100,
-        target_duration_seconds: float = 30.0,
+        self, games: list[dict[str, Any]], *,
+        max_games: int = 100, target_duration_seconds: float = 30.0,
         progress_callback: Callable[[int, int], None] | None = None,
         stop_check: Callable[[], bool] | None = None,
     ) -> int:
@@ -308,18 +257,25 @@ class ScienceClient:
                 progress_callback(index + 1, len(valid_games))
         return len(valid_games)
 
-    # ===== HypeSquad =====
     def set_hypesquad(self, house: str) -> bool:
+        """Returns True on success, False on failure (no exception)."""
         house_ids = {"Bravery": 1, "Brilliance": 2, "Balance": 3}
         house_id = house_ids.get(house)
         if not house_id:
-            raise ValueError(f"Invalid HypeSquad house: {house}")
-        resp = self._session.post(
-            HYPESQUAD_URL,
-            headers=self._headers(),
-            data=json.dumps({"house_id": house_id}),
-            timeout=15,
-        )
-        if resp.status_code not in (200, 204):
-            raise RuntimeError(f"HypeSquad failed: HTTP {resp.status_code}")
-        return True
+            print(f"[HypeSquad] Invalid house: {house}")
+            return False
+        try:
+            resp = self._session.post(
+                HYPESQUAD_URL,
+                headers=self._headers(),
+                data=json.dumps({"house_id": house_id}),
+                timeout=15,
+            )
+            if resp.status_code in (200, 204):
+                print(f"[HypeSquad] {house} OK")
+                return True
+            print(f"[HypeSquad] HTTP {resp.status_code}: {resp.text[:200]}")
+            return False
+        except Exception as e:
+            print(f"[HypeSquad] Exception: {e}")
+            return False
