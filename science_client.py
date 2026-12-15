@@ -66,8 +66,31 @@ class ScienceClient:
             pass
         return None
 
+    def _generate_sp(self) -> str:
+        """توليد SP واقعي إذا كان فارغاً (احتياطي)."""
+        sp_data = {
+            "os": "Windows",
+            "browser": "Chrome",
+            "device": "",
+            "system_locale": "en-US",
+            "browser_user_agent": self.user_agent,
+            "browser_version": "122.0.0.0",
+            "os_version": "10.0.26100",
+            "release_channel": "stable",
+            "client_build_number": 388773,
+            "client_event_source": None,
+            "launch_signature": "477bea01-90cb-422d-9a38-aaa66ed3e25e",
+            "client_launch_id": str(uuid.uuid4()),
+            "client_heartbeat_session_id": str(uuid.uuid4()),
+        }
+        return base64.b64encode(json.dumps(sp_data).encode('utf-8')).decode('utf-8')
+
     def _init_sp(self) -> None:
         sp_data = self._decode_sp()
+        if sp_data is None:
+            # SP فارغ أو تالف → نولده
+            self.super_properties = self._generate_sp()
+            sp_data = self._decode_sp()
         if not isinstance(sp_data, dict):
             return
         real_ua = sp_data.get("browser_user_agent")
@@ -258,7 +281,6 @@ class ScienceClient:
         return len(valid_games)
 
     def set_hypesquad(self, house: str) -> bool:
-        """Returns True on success, False on failure (no exception)."""
         house_ids = {"Bravery": 1, "Brilliance": 2, "Balance": 3}
         house_id = house_ids.get(house)
         if not house_id:
