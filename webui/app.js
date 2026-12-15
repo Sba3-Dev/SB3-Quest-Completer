@@ -104,6 +104,7 @@
       'Delete data and restart':'مسح البيانات وإعادة التشغيل',
       'Badge requests submitted successfully':'تم إرسال طلبات الشارات بنجاح',
       'Badge Submission Failed':'فشل إرسال الشارات',
+      'Partially Completed':'اكتمل جزئياً',
       'Technical details':'التفاصيل التقنية',
       'Copy':'نسخ', 'OK':'حسناً'
     }
@@ -574,6 +575,7 @@
       fp_empty: 'Browser fingerprint (Fingerprint) is empty. Sign out and sign in to Discord Web again.',
       no_games: 'Game library not loaded yet. Wait a few seconds and try again.',
       hypesquad: 'Failed to set HypeSquad. Check that you can join from Discord settings.',
+      partial: 'Some sections failed to complete. Review the section details below.',
       unknown: 'Unexpected error while sending badges. See technical details below.'
     },
     ar: {
@@ -586,6 +588,7 @@
       fp_empty: 'بصمة المتصفح (Fingerprint) فارغة. سجّل الخروج ثم أعد تسجيل الدخول إلى Discord Web.',
       no_games: 'لم تُحمّل مكتبة الألعاب بعد. انتظر ثوانٍ وحاول مجدداً.',
       hypesquad: 'فشل اختيار HypeSquad. تأكد من إمكانية الانضمام من إعدادات ديسكورد.',
+      partial: 'بعض الأقسام لم تكتمل. راجع تفاصيل الأقسام أدناه.',
       unknown: 'حدث خطأ غير متوقع أثناء إرسال الشارات. راجع التفاصيل التقنية أدناه.'
     }
   };
@@ -598,8 +601,9 @@
     if (err.includes('403') || err.includes('forbidden')) return 'forbidden';
     if (err.includes('429') || err.includes('rate limit')) return 'rate_limit';
     if (err.includes('analytics_token')) return 'analytics';
-    if (err.includes('no games are available') || err.includes('no_games') || (diag.games_loaded === 0 && err)) return 'no_games';
     if (err.includes('hypesquad')) return 'hypesquad';
+    if (err === 'partial' || err.includes('partial')) return 'partial';
+    if (err.includes('no games are available') || err.includes('no_games') || (diag.games_loaded === 0 && err)) return 'no_games';
     if (diag.sp_len === 0) return 'sp_empty';
     if (diag.fp_len === 0) return 'fp_empty';
     return 'unknown';
@@ -614,8 +618,9 @@
   function showBadgeErrorModal(summary) {
     const modal = $('badge-error-modal');
     if (!modal) return;
+    const isPartial = summary.status === 'partial' && summary.error === 'partial';
     const title = $('badge-error-title');
-    if (title) title.textContent = translated('Badge Submission Failed');
+    if (title) title.textContent = translated(isPartial ? 'Partially Completed' : 'Badge Submission Failed');
     const detailsLabel = $('badge-error-details-label');
     if (detailsLabel) detailsLabel.textContent = translated('Technical details');
     const copyBtn = $('copy-badge-error');
@@ -1460,7 +1465,7 @@
 
     const showSuccessToast = badgeRunSummary.status === 'success' && allSubmitted;
 
-    // ⚠️ حفظ الملخص قبل resetBadgeRunView (الذي يصفّر badgeRunSummary)
+    // حفظ الملخص قبل resetBadgeRunView (الذي يصفّر badgeRunSummary)
     const finalSummary = {
       status: badgeRunSummary.status,
       error: badgeRunSummary.error,
@@ -1468,6 +1473,12 @@
       diagnostics: badgeRunSummary.diagnostics,
       sections: { ...badgeRunSummary.sections },
     };
+
+    // إذا partial وما فيه error، حط error='partial' عشان تفتح نافذة الخطأ وتعرض الأقسام
+    if (finalSummary.status === 'partial' && !finalSummary.error) {
+      finalSummary.error = 'partial';
+      finalSummary.error_stage = finalSummary.error_stage || 'partial_completion';
+    }
 
     resetBadgeRunView();
 
@@ -1478,7 +1489,7 @@
     } else if (finalSummary.error) {
       showBadgeErrorModal(finalSummary);
     } else {
-      toast(translated('Some requests were not submitted. Review the completed and remaining counts below.'));
+      showBadgeErrorModal(finalSummary);
     }
   };
   // ========== [نهاية نظام الشارات] ==========
