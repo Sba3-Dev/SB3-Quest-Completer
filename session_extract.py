@@ -94,7 +94,7 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
         auth = str(data.get("authorization") or "").strip().replace('"', "")
         if not auth or auth.startswith("{") or "locale" in auth:
             return {
-                "authorization": "", 
+                "authorization": "",
                 "cookie": str(data.get("cookie") or "").strip(),
                 "super_properties": str(data.get("super_properties") or "").strip(),
                 "fingerprint": str(data.get("fingerprint") or "").strip(),
@@ -125,7 +125,27 @@ def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, str]:
             data = extract_discord_token_from_webview(window)
             auth = (data.get("authorization") or "").strip()
             if auth:
-                print("[extract] token candidate found:", auth[:20] + "...")
+                # انتظر ثانيتين إضافيتين ليتملأ SP / fingerprint بالكامل
+                time.sleep(2)
+                data2 = extract_discord_token_from_webview(window)
+                if (data2.get("super_properties") or "") and (data2.get("fingerprint") or ""):
+                    data = data2
+                else:
+                    # دمج: خذ القيمة الأفضل لكل حقل (لا تفقد التوكن)
+                    for k in ("super_properties", "fingerprint", "cookie"):
+                        if not data.get(k) and data2.get(k):
+                            data[k] = data2[k]
+                    # إذا كان SP في data2 أطول، استخدمه (أكثر اكتمالاً)
+                    if len(data2.get("super_properties") or "") > len(data.get("super_properties") or ""):
+                        data["super_properties"] = data2["super_properties"]
+                    if len(data2.get("fingerprint") or "") > len(data.get("fingerprint") or ""):
+                        data["fingerprint"] = data2["fingerprint"]
+                print(
+                    f"[extract] token OK. "
+                    f"SP={len(data.get('super_properties',''))} "
+                    f"FP={len(data.get('fingerprint',''))} "
+                    f"cookie={len(data.get('cookie',''))}"
+                )
                 result.update(data)
                 done.set()
                 try:
