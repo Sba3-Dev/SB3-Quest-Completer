@@ -14,9 +14,8 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
-# 1. تعديل السرعة: 5000 ساعة / 27.7 = 180 ثانية (3 دقائق)
 BADGE_VARIETY_GAMES_PER_SECOND = 10.0
-BADGE_TIME_HOURS_PER_SECOND = 27.7 
+BADGE_TIME_HOURS_PER_SECOND = 27.7
 BADGE_TIME_HOURS_PER_BATCH = 8
 BADGE_VARIETY_BATCH_SIZE = 10
 BADGE_VARIETY_MAX_GAMES = 100
@@ -1200,6 +1199,15 @@ class WebRuntime:
 
         current_section = None
         error = None
+        error_stage = None
+        diagnostics = {
+            "auth_present": False,
+            "cookie_len": 0,
+            "sp_len": 0,
+            "fp_len": 0,
+            "games_loaded": 0,
+            "analytics_token_fetched": False,
+        }
 
         def report(stype: str, completed: float, eta_seconds: float, state: str = "running") -> None:
             result = results[stype]
@@ -1238,24 +1246,45 @@ class WebRuntime:
                     item["state"] = "failed"
                 elif item["state"] == "running":
                     item["state"] = "partial"
-            self._send_badge_complete({"status": status, "sections": list(results.values()), "error": error})
+            self._send_badge_complete({
+                "status": status,
+                "sections": list(results.values()),
+                "error": error,
+                "error_stage": error_stage,
+                "diagnostics": diagnostics,
+            })
 
+        stage = "prepare"
         try:
+            stage = "import_science_client"
             from science_client import ScienceClient
+
+            stage = "read_session"
             session = self._discord_web_session or {}
             auth = (session.get("authorization") or "").strip()
             cookie = (session.get("cookie") or "").strip()
             sp = (session.get("super_properties") or "").strip()
-            fp = (session.get("fingerprint") or "").strip() 
+            fp = (session.get("fingerprint") or "").strip()
+            diagnostics["auth_present"] = bool(auth)
+            diagnostics["cookie_len"] = len(cookie)
+            diagnostics["sp_len"] = len(sp)
+            diagnostics["fp_len"] = len(fp)
             if not auth:
-                error = "not_authenticated"
+                error_stage = "auth"
+                error = "missing_auth_token: no Discord session found. Please login to Discord Web again."
                 return
 
+            stage = "load_games"
             with self.lock:
                 games = list(self.games or [])
-            
+            diagnostics["games_loaded"] = len(games)
+
+            stage = "create_client"
             client = ScienceClient(auth, cookie=cookie, super_properties=sp, fingerprint=fp)
+
+            stage = "fetch_analytics_token"
             client.fetch_analytics_token()
+            diagnostics["analytics_token_fetched"] = True
 
             for section in sections:
                 if self.badge_stop_event.is_set():
@@ -1265,6 +1294,7 @@ class WebRuntime:
                 result = results[stype]
                 requested = float(result["requested"])
                 executable = max(0, int(section.get("executable", section.get("target", requested)) or 0))
+                stage = f"section:{stype}"
                 print(f"[Badge] section={stype} requested={requested} executable={executable} games={len(games)}")
 
                 if stype == "hypesquad":
@@ -1325,7 +1355,7 @@ class WebRuntime:
                             total_hours=total_hours,
                             target_duration_seconds=total_hours / BADGE_TIME_HOURS_PER_SECOND,
                             progress_callback=lambda current, _total: report_time_progress(
-                                min(total_hours, current) 
+                                min(total_hours, current)
                             ),
                             game_callback=lambda game_id, hours: self._bump_history(hours=int(hours), game_id=game_id),
                             stop_check=self.badge_stop_event.is_set,
@@ -1334,10 +1364,11 @@ class WebRuntime:
                         result["state"] = "unavailable"
 
         except Exception as exc:
-            error = str(exc)
+            error_stage = stage
+            error = f"{type(exc).__name__}: {exc}"
             if current_section and results[current_section]["state"] != "complete":
                 results[current_section]["state"] = "failed"
-            print(f"[Badge] worker failed: {error}")
+            print(f"[Badge] worker failed at {error_stage}: {error}")
         finally:
             finish()
 
