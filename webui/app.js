@@ -1591,7 +1591,7 @@
   $('confirm-logout').onclick = () => { $('logout-modal').hidden = true; api()?.logout?.(); showScreen('login'); };
   $('cancel-logout').onclick = () => { $('logout-modal').hidden = true; };
   $('logout-modal').addEventListener('click', e => { if (e.target.id === 'logout-modal') $('logout-modal').hidden = true; });
-  $('login-button').onclick = () => {
+    $('login-button').onclick = () => {
     const bridge = api();
     if (!bridge?.open_login) { toast('Bridge not ready.'); return; }
     cancelHealthChecks();
@@ -1601,13 +1601,24 @@
     catch (e) { setLoginBusy(false); toast(e?.message || 'Login failed:'); }
   };
   $('join-button').onclick = () => beginMembershipPolling(true);
-  $('back-to-login-button').onclick = () => {
-    cancelHealthChecks();
-    membershipPollingActive = false;
-    state.hasSavedSession = false;
-    showScreen('login');
-    api()?.logout?.();
-  };
+  
+  const backToLoginBtn = $('back-to-login-button');
+  if (backToLoginBtn) {
+    backToLoginBtn.onclick = () => {
+      cancelHealthChecks();
+      membershipPollingActive = false;
+      state.hasSavedSession = false;
+      showScreen('login');
+      api()?.logout?.();
+    };
+  }
+  
+  const logoutBtn = $('logout-button');
+  if (logoutBtn) {
+    logoutBtn.onclick = () => {
+      $('logout-modal').hidden = false;
+    };
+  }
   $('update-button').onclick = () => api()?.install_update?.() || toast('Starting update download');
   $('cancel-update').onclick = () => api()?.cancel_update?.() || toast('Cancelling update');
   $('window-minimize').onclick = () => api()?.minimize_window?.();
