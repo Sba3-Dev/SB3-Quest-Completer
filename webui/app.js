@@ -561,6 +561,119 @@
   let badgeRunSnapshot = null;
   let badgeRunSummary = null;
 
+  const BADGE_ERROR_MESSAGES = {
+    en: {
+      missing_auth: 'No Discord session found. Please sign in to Discord Web again.',
+      unauthorized: 'Discord rejected the session (401). Browser fingerprint does not match. Sign out, then sign in again.',
+      forbidden: 'Discord blocked the request (403). Cloudflare protection. Wait 5 minutes and try again.',
+      rate_limit: 'Too many requests (Rate Limit). Wait 10 minutes before trying again.',
+      analytics: 'Discord did not return the analytics token. Enable "Use data to personalize my Discord experience" in Discord Privacy settings.',
+      sp_empty: 'Browser fingerprint (Super Properties) is empty. Sign out and sign in to Discord Web again.',
+      fp_empty: 'Browser fingerprint (Fingerprint) is empty. Sign out and sign in to Discord Web again.',
+      no_games: 'Game library not loaded yet. Wait a few seconds and try again.',
+      hypesquad: 'Failed to set HypeSquad. Check that you can join from Discord settings.',
+      unknown: 'Unexpected error while sending badges. See technical details below.'
+    },
+    ar: {
+      missing_auth: 'لم يتم العثور على جلسة Discord صالحة. أعد تسجيل الدخول إلى Discord Web.',
+      unauthorized: 'رفض ديسكورد الجلسة (401). بصمة المتصفح لا تطابق الجلسة. سجّل الخروج ثم أعد تسجيل الدخول.',
+      forbidden: 'ديسكورد رفض الطلب (403) بسبب حماية Cloudflare. انتظر 5 دقائق وحاول مجدداً.',
+      rate_limit: 'تجاوزت حد الطلبات (Rate Limit). انتظر 10 دقائق قبل المحاولة.',
+      analytics: 'لم يعطِ ديسكورد مفتاح التحليلات. فعّل "Use data to personalize my Discord experience" من إعدادات الخصوصية.',
+      sp_empty: 'البصمة (Super Properties) فارغة. سجّل الخروج ثم أعد تسجيل الدخول إلى Discord Web.',
+      fp_empty: 'بصمة المتصفح (Fingerprint) فارغة. سجّل الخروج ثم أعد تسجيل الدخول إلى Discord Web.',
+      no_games: 'لم تُحمّل مكتبة الألعاب بعد. انتظر ثوانٍ وحاول مجدداً.',
+      hypesquad: 'فشل اختيار HypeSquad. تأكد من إمكانية الانضمام من إعدادات ديسكورد.',
+      unknown: 'حدث خطأ غير متوقع أثناء إرسال الشارات. راجع التفاصيل التقنية أدناه.'
+    }
+  };
+
+  function classifyBadgeError(summary) {
+    const err = String(summary.error || '').toLowerCase();
+    const diag = summary.diagnostics || {};
+    if (err.includes('missing_auth') || err.includes('not_authenticated')) return 'missing_auth';
+    if (err.includes('401') || err.includes('unauthorized')) return 'unauthorized';
+    if (err.includes('403') || err.includes('forbidden')) return 'forbidden';
+    if (err.includes('429') || err.includes('rate limit')) return 'rate_limit';
+    if (err.includes('analytics_token')) return 'analytics';
+    if (err.includes('no games are available') || err.includes('no_games') || (diag.games_loaded === 0 && err)) return 'no_games';
+    if (err.includes('hypesquad')) return 'hypesquad';
+    if (diag.sp_len === 0) return 'sp_empty';
+    if (diag.fp_len === 0) return 'fp_empty';
+    return 'unknown';
+  }
+
+  function friendlyBadgeError(summary) {
+    const lang = activeLocale === 'ar' ? 'ar' : 'en';
+    const key = classifyBadgeError(summary);
+    return (BADGE_ERROR_MESSAGES[lang] && BADGE_ERROR_MESSAGES[lang][key]) || BADGE_ERROR_MESSAGES[lang].unknown;
+  }
+
+  function showBadgeErrorModal(summary) {
+    const modal = $('badge-error-modal');
+    if (!modal) return;
+    const title = $('badge-error-title');
+    if (title) title.textContent = activeLocale === 'ar' ? 'فشل إرسال الشارات' : 'Badge Submission Failed';
+    const detailsLabel = $('badge-error-details-label');
+    if (detailsLabel) detailsLabel.textContent = activeLocale === 'ar' ? 'التفاصيل التقنية' : 'Technical details';
+    const copyBtn = $('copy-badge-error');
+    if (copyBtn) copyBtn.textContent = activeLocale === 'ar' ? 'نسخ' : 'Copy';
+    const dismissBtn = $('badge-error-dismiss');
+    if (dismissBtn) dismissBtn.textContent = activeLocale === 'ar' ? 'حسناً' : 'OK';
+    const message = $('badge-error-message');
+    if (message) message.textContent = friendlyBadgeError(summary);
+
+    const lines = [];
+    if (summary.status) lines.push(`status: ${summary.status}`);
+    if (summary.error_stage) lines.push(`stage: ${summary.error_stage}`);
+    if (summary.error) lines.push(`error: ${summary.error}`);
+    if (summary.diagnostics) {
+      lines.push('--- diagnostics ---');
+      for (const [k, v] of Object.entries(summary.diagnostics)) {
+        lines.push(`  ${k}: ${v}`);
+      }
+    }
+    if (summary.sections && Object.keys(summary.sections).length) {
+      lines.push('--- sections ---');
+      for (const [type, s] of Object.entries(summary.sections)) {
+        lines.push(`  ${type}: completed=${s.completed ?? 0}/${s.requested ?? 0} state=${s.state ?? '?'}`);
+      }
+    }
+    const details = $('badge-error-details');
+    if (details) details.textContent = lines.join('\n');
+    modal.hidden = false;
+  }
+
+  function closeBadgeErrorModal() {
+    const modal = $('badge-error-modal');
+    if (modal) modal.hidden = true;
+  }
+
+  async function copyBadgeErrorDetails() {
+    const message = $('badge-error-message')?.textContent || '';
+    const details = $('badge-error-details')?.textContent || '';
+    const full = `SB3 Badge Error\n${'='.repeat(30)}\n${message}\n\n${'='.repeat(30)}\n${details}`;
+    const copyBtn = $('copy-badge-error');
+    try {
+      await navigator.clipboard.writeText(full);
+      if (copyBtn) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = '✓';
+        setTimeout(() => copyBtn.textContent = old, 1500);
+      }
+      toast('Copied to clipboard');
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = full;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); toast('Copied'); } catch (_) {}
+      ta.remove();
+    }
+  }
+
   function updateBadgeMeta(section) {
     const meta = $(section + '-meta'); if (!meta) return;
     const sel = badgeSelection[section];
@@ -1189,20 +1302,14 @@
     refreshBadgeCountdown();
   };
 
-  // دالة تزامن شريط التقدم
   function updateBadgeOverallProgress() {
     const totalSeconds = badgePlanSeconds;
     if (totalSeconds <= 0) return;
-    
     const remaining = Math.max(0, (badgeOverallDeadline - Date.now()) / 1000);
     const elapsed = totalSeconds - remaining;
     const percentage = Math.max(0, Math.min(100, (elapsed / totalSeconds) * 100));
-    
     const overallBar = $('badge-overall-bar');
-    if (overallBar) { 
-      overallBar.max = 100; 
-      overallBar.value = percentage; 
-    }
+    if (overallBar) { overallBar.max = 100; overallBar.value = percentage; }
     if ($('badge-overall-percent')) {
       $('badge-overall-percent').textContent = `${formatBadgePercentage(percentage)}%`;
     }
@@ -1259,18 +1366,32 @@
         }
       } else {
         const err = response?.error || 'unknown';
-        if (err === 'not_authenticated') {
-          badgeLoggedIn = false;
-          resetBadgeRunView();
-          showBadgeInlineError('Session expired. Please login again.');
-        } else {
-          resetBadgeRunView();
-          showBadgeInlineError('Error: ' + err);
-        }
+        setBadgeButton('idle');
+        $('badges-select-panel').classList.remove('badge-selection-locked');
+        if (err === 'not_authenticated') badgeLoggedIn = false;
+        const finalSummary = {
+          status: 'failed',
+          error: err,
+          error_stage: 'start_request',
+          diagnostics: { auth_present: badgeLoggedIn },
+          sections: {},
+        };
+        resetBadgeRunView();
+        if (err === 'not_authenticated') showBadgeLoginPanel();
+        showBadgeErrorModal(finalSummary);
       }
     }).catch(err => {
+      setBadgeButton('idle');
+      $('badges-select-panel').classList.remove('badge-selection-locked');
+      const finalSummary = {
+        status: 'failed',
+        error: err?.message || String(err),
+        error_stage: 'start_request',
+        diagnostics: {},
+        sections: {},
+      };
       resetBadgeRunView();
-      showBadgeInlineError('Error: ' + (err?.message || err));
+      showBadgeErrorModal(finalSummary);
     });
   }
 
@@ -1315,17 +1436,22 @@
   };
 
   window.showBadgeError = function(message) {
+    const summary = {
+      status: 'failed',
+      error: String(message || 'unknown'),
+      error_stage: 'worker_error',
+      diagnostics: {},
+      sections: {},
+    };
     resetBadgeRunView();
-    showBadgeInlineError('Error: ' + message);
+    showBadgeErrorModal(summary);
   };
 
-  // دالة النجاح والفشل
   window.badgeCompletionDone = function(summary) {
     summary = summary && typeof summary === 'object' ? summary : { status: 'success' };
     badgeRunSummary ||= { sections: {} };
     badgeRunSummary.sections ||= {};
     badgeRunSummary.status = summary.status || 'success';
-    
     if (Array.isArray(summary.sections)) {
       summary.sections.forEach(result => {
         if (!result?.type) return;
@@ -1333,10 +1459,11 @@
       });
     }
     badgeRunSummary.error = summary.error || null;
+    badgeRunSummary.error_stage = summary.error_stage || null;
+    badgeRunSummary.diagnostics = summary.diagnostics || null;
     setBadgeButton('idle');
     $('badges-select-panel').classList.remove('badge-selection-locked');
-    
-    // التحقق من اكتمال العملية
+
     const allSubmitted = badgeSelectionEntries(badgeRunSnapshot).length > 0
       && badgeSelectionEntries(badgeRunSnapshot).every(item => {
         const result = badgeRunSummary.sections[item.type] || {};
@@ -1345,16 +1472,25 @@
       });
 
     const showSuccessToast = badgeRunSummary.status === 'success' && allSubmitted;
-    
-    // إعادة تعيين الواجهة
+
+    // حفظ الملخص قبل resetBadgeRunView الذي يصفّر badgeRunSummary
+    const finalSummary = {
+      status: badgeRunSummary.status,
+      error: badgeRunSummary.error,
+      error_stage: badgeRunSummary.error_stage,
+      diagnostics: badgeRunSummary.diagnostics,
+      sections: { ...badgeRunSummary.sections },
+    };
+
     resetBadgeRunView();
-    
-    // إظهار الرسالة للمستخدم
+
     if (showSuccessToast) {
       toast(translated('Badge requests submitted successfully'));
-    } else if (badgeRunSummary.status === 'cancelled') {
+    } else if (finalSummary.status === 'cancelled') {
       toast(translated('Request cancelled. Successfully submitted counts remain visible.'));
-    } else if (badgeRunSummary.status === 'failed' || badgeRunSummary.error) {
+    } else if (finalSummary.error) {
+      showBadgeErrorModal(finalSummary);
+    } else {
       toast(translated('Some requests were not submitted. Review the completed and remaining counts below.'));
     }
   };
@@ -1441,6 +1577,17 @@
   $('badges-action-btn').addEventListener('click', onBadgeActionClick);
   $('badge-confirm-back').addEventListener('click', cancelBadgeConfirmation);
   $('badge-confirm-submit').addEventListener('click', () => startBadgeCompletion(badgeConfirmationSelection));
+  $('close-badge-error').onclick = closeBadgeErrorModal;
+  $('badge-error-dismiss').onclick = closeBadgeErrorModal;
+  $('copy-badge-error').onclick = copyBadgeErrorDetails;
+  $('badge-error-modal').addEventListener('click', e => {
+    if (e.target.id === 'badge-error-modal') closeBadgeErrorModal();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('badge-error-modal').hidden) {
+      closeBadgeErrorModal();
+    }
+  });
   $('confirm-logout').onclick = () => { $('logout-modal').hidden = true; api()?.logout?.(); showScreen('login'); };
   $('cancel-logout').onclick = () => { $('logout-modal').hidden = true; };
   $('logout-modal').addEventListener('click', e => { if (e.target.id === 'logout-modal') $('logout-modal').hidden = true; });
