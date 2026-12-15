@@ -101,16 +101,9 @@ def _badge_workload_plan(
             batches = max(1, (target + BADGE_TIME_HOURS_PER_BATCH - 1) // BADGE_TIME_HOURS_PER_BATCH)
             seconds = target / BADGE_TIME_HOURS_PER_SECOND
         planned.append((seconds, {
-            "type": stype,
-            "value": value,
-            "goal": goal,
-            "earned": earned,
-            "requested": requested,
-            "target": target,
-            "executable": target,
-            "unit": unit,
-            "batches": batches,
-            "estimated_seconds": round(seconds, 1),
+            "type": stype, "value": value, "goal": goal, "earned": earned,
+            "requested": requested, "target": target, "executable": target,
+            "unit": unit, "batches": batches, "estimated_seconds": round(seconds, 1),
         }))
     planned.sort(key=lambda item: item[0])
     return [item[1] for item in planned]
@@ -183,6 +176,33 @@ class WebRuntime:
         self._badge_login_queue = None
         self._badge_login_session_file: Path | None = None
         self.tray_icon = None
+        self._badge_session_file = self.mina.application_data_dir() / "badge_session.json"
+        self._load_badge_session()
+
+    def _load_badge_session(self) -> None:
+        try:
+            if self._badge_session_file.exists():
+                data = json.loads(self._badge_session_file.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and (data.get("authorization") or "").strip():
+                    self._discord_web_session = data
+                    print(f"[Badge] Loaded saved session (SP={len(data.get('super_properties',''))} FP={len(data.get('fingerprint',''))})")
+        except Exception as exc:
+            print(f"[Badge] Failed to load saved session: {exc}")
+
+    def _save_badge_session(self, session: dict) -> None:
+        try:
+            self._badge_session_file.parent.mkdir(parents=True, exist_ok=True)
+            self._badge_session_file.write_text(json.dumps(session, ensure_ascii=False), encoding="utf-8")
+            print("[Badge] Session saved to disk")
+        except Exception as exc:
+            print(f"[Badge] Failed to save session: {exc}")
+
+    def _clear_badge_session(self) -> None:
+        try:
+            self._badge_session_file.unlink(missing_ok=True)
+            print("[Badge] Session cleared from disk")
+        except Exception:
+            pass
 
     def start_tray(self) -> bool:
         if not pystray or not Image:
@@ -560,6 +580,7 @@ class WebRuntime:
         self.stop_all()
         self.stop_badge_completion()
         self._discord_web_session = None
+        self._clear_badge_session()
         self.mina.clear_discord_session()
         with self.lock:
             self.auth_generation += 1
@@ -959,6 +980,7 @@ class WebRuntime:
                 session = result.get("session") or {}
                 if (session.get("authorization") or "").strip():
                     self._discord_web_session = session
+                    self._save_badge_session(session)
                     self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': True})})")
                 else:
                     self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': 'empty_token'})})")
@@ -1105,10 +1127,8 @@ class WebRuntime:
             hist = self._load_history()
             sent_variety_max = int(hist.get("sent_variety_max", 0))
             sent_time_total = int(hist.get("sent_time_total", 0))
-
             variety_pending = max(0, sent_variety_max - variety_earned_val)
             time_pending = max(0, sent_time_total - time_earned_val)
-
             variety_remaining = max(0, variety_next_threshold - variety_earned_val) if variety_next_threshold else 0
             time_remaining = max(0, time_next_threshold - time_earned_val) if time_next_threshold else 0
 
@@ -1120,21 +1140,15 @@ class WebRuntime:
                 "hypesquad": hypesquad,
                 "catalog_error": catalog_error,
                 "variety": {
-                    "earned": variety_earned_val,
-                    "pending": variety_pending,
-                    "remaining": variety_remaining,
-                    "next_threshold": variety_next_threshold,
-                    "sent_max": sent_variety_max,
-                    "tiers_earned": variety_earned_tiers,
+                    "earned": variety_earned_val, "pending": variety_pending,
+                    "remaining": variety_remaining, "next_threshold": variety_next_threshold,
+                    "sent_max": sent_variety_max, "tiers_earned": variety_earned_tiers,
                     "tiers_total": variety_total_tiers,
                 },
                 "time": {
-                    "earned": time_earned_val,
-                    "pending": time_pending,
-                    "remaining": time_remaining,
-                    "next_threshold": time_next_threshold,
-                    "sent_total": sent_time_total,
-                    "tiers_earned": time_earned_tiers,
+                    "earned": time_earned_val, "pending": time_pending,
+                    "remaining": time_remaining, "next_threshold": time_next_threshold,
+                    "sent_total": sent_time_total, "tiers_earned": time_earned_tiers,
                     "tiers_total": time_total_tiers,
                 },
             }
@@ -1201,12 +1215,8 @@ class WebRuntime:
         error = None
         error_stage = None
         diagnostics = {
-            "auth_present": False,
-            "cookie_len": 0,
-            "sp_len": 0,
-            "fp_len": 0,
-            "games_loaded": 0,
-            "analytics_token_fetched": False,
+            "auth_present": False, "cookie_len": 0, "sp_len": 0, "fp_len": 0,
+            "games_loaded": 0, "analytics_token_fetched": False,
         }
 
         def report(stype: str, completed: float, eta_seconds: float, state: str = "running") -> None:
@@ -1217,13 +1227,9 @@ class WebRuntime:
             result["remaining"] = int(requested - value) if (requested - value).is_integer() else round(requested - value, 1)
             result["state"] = state
             self._send_badge_progress(
-                stype,
-                result["completed"],
-                result["requested"],
-                max(0.0, float(eta_seconds)),
-                result["unit"],
-                result["executable"],
-                state,
+                stype, result["completed"], result["requested"],
+                max(0.0, float(eta_seconds)), result["unit"],
+                result["executable"], state,
             )
 
         def finish() -> None:
@@ -1247,11 +1253,8 @@ class WebRuntime:
                 elif item["state"] == "running":
                     item["state"] = "partial"
             self._send_badge_complete({
-                "status": status,
-                "sections": list(results.values()),
-                "error": error,
-                "error_stage": error_stage,
-                "diagnostics": diagnostics,
+                "status": status, "sections": list(results.values()),
+                "error": error, "error_stage": error_stage, "diagnostics": diagnostics,
             })
 
         stage = "prepare"
@@ -1299,8 +1302,19 @@ class WebRuntime:
 
                 if stype == "hypesquad":
                     report(stype, 0, 2.0)
-                    client.set_hypesquad(section["value"])
-                    report(stype, 1, 0, "complete")
+                    try:
+                        ok = client.set_hypesquad(section["value"])
+                        if ok:
+                            report(stype, 1, 0, "complete")
+                        else:
+                            results[stype]["state"] = "failed"
+                            report(stype, 0, 0, "failed")
+                            print(f"[Badge] HypeSquad failed, continuing to next section...")
+                    except Exception as hsq_exc:
+                        print(f"[Badge] HypeSquad exception: {hsq_exc}")
+                        results[stype]["state"] = "failed"
+                        report(stype, 0, 0, "failed")
+                    continue
 
                 elif stype == "variety":
                     variety_games = games[:executable]
@@ -1374,14 +1388,10 @@ class WebRuntime:
 
     def _send_badge_progress(self, section, completed, requested, eta_seconds, unit="", executable=None, state="running") -> None:
         payload = self._json({
-            "section": section,
-            "completed": completed,
-            "requested": requested,
+            "section": section, "completed": completed, "requested": requested,
             "executable": requested if executable is None else executable,
-            "remaining": max(0, requested - completed),
-            "eta_seconds": eta_seconds,
-            "unit": unit,
-            "state": state,
+            "remaining": max(0, requested - completed), "eta_seconds": eta_seconds,
+            "unit": unit, "state": state,
         })
         self._evaluate(f"window.updateBadgeProgress({payload})")
 
@@ -1445,8 +1455,7 @@ class WebRuntime:
                     "id": g.get("id"),
                     "name": g.get("_public_name") or g.get("name"),
                     "platform": (g.get("_platforms") or [None])[0],
-                    "icon": icon,
-                    "has_icon": bool(icon),
+                    "icon": icon, "has_icon": bool(icon),
                 })
             return result
 
