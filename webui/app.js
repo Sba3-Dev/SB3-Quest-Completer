@@ -39,14 +39,14 @@
       'Before selecting badges, you need to sign in to Discord Web. A separate window will open for login.':'سجّل الدخول إلى Discord Web قبل اختيار الشارات. ستُفتح نافذة منفصلة لتسجيل الدخول.',
       'Login to Discord Web':'تسجيل الدخول إلى Discord Web', 'After login completes, the badge selection will appear here.':'بعد اكتمال تسجيل الدخول، ستظهر خيارات الشارات هنا.',
       'Selection summary':'ملخص الاختيار', 'Game Variety':'تنوع الألعاب',
-      'games':'ألعاب', 'Custom':'مخصص', 'Games':'عدد الألعاب', 'Hours':'الساعات', 'Games (1–100)':'الألعاب (1–100)', 'Hours (1–5000)':'الساعات (1–5000)', 'Completed':'مكتملة', 'Badge scan is still running. Try again.':'لا يزال فحص الشارات جاريًا. حاول مرة أخرى.', 'Estimated duration:':'المدة التقديرية:', 'Enter a valid positive whole number.':'أدخل عددًا صحيحًا موجبًا.', 'Previous':'السابق', 'Next':'التالي', 'Game Time':'وقت اللعب', 'hrs':'ساعات', 'None':'لا يوجد',
+      'Custom':'مخصص', 'Games':'عدد الألعاب', 'Hours':'الساعات', 'Games (1–100)':'الألعاب (1–100)', 'Hours (1–5000)':'الساعات (1–5000)', 'Completed':'مكتملة', 'Badge scan is still running. Try again.':'لا يزال فحص الشارات جاريًا. حاول مرة أخرى.', 'Estimated duration:':'المدة التقديرية:', 'Enter a valid positive whole number.':'أدخل عددًا صحيحًا موجبًا.', 'Previous':'السابق', 'Next':'التالي', 'Game Time':'وقت اللعب', 'hrs':'ساعات', 'None':'لا يوجد',
       'Adventurer':'مغامر', 'Voyager':'رحّالة', 'Maverick':'مستكشف', 'Polymath':'متعدد المواهب', 'Universalist':'شامل', 'Master':'خبير',
       'Expert':'محترف', 'Veteran':'مخضرم', 'Elite':'نخبة', 'Legend':'أسطورة', 'Mythic':'خرافي', 'Initiate':'مبتدئ', 'Novice':'ناشئ',
       'Regular':'منتظم', 'Adept':'ماهر', 'Proficient':'متقن', 'Devoted':'مخلص', 'Seasoned':'متمرس', 'Ironclad':'صلب',
       'Unshakeable':'راسخ', 'Eternal':'أبدي', 'HypeSquad':'فريق الحماس', 'Bravery':'الشجاعة', 'Brilliance':'التألق', 'Balance':'التوازن',
       'Variety':'التنوع', 'Time':'الوقت', 'Estimated remaining:':'الوقت المتبقي التقديري:', 'Section':'القسم', 'Batch':'الدفعة', 'Waiting':'بانتظار البدء', 'badge':'شارة',
       'Overall progress':'التقدم الإجمالي', 'Select at least one badge to start.':'اختر شارة واحدة على الأقل للبدء.',
-      'Estimated duration:':'المدة التقديرية:', 'Total estimated time:':'إجمالي الوقت التقديري:', 'Calculating…':'جارٍ الحساب…', 'Unavailable':'غير متاح',
+      'Total estimated time:':'إجمالي الوقت التقديري:', 'Calculating…':'جارٍ الحساب…', 'Unavailable':'غير متاح',
       'Estimated time remaining':'الوقت المتبقي التقديري', 'Successfully submitted:':'أُرسل بنجاح:', 'Remaining:':'المتبقي:',
       'Confirm selected requests':'تأكيد الطلبات المحددة', 'Review these choices before starting. No request is sent until you confirm.':'راجع هذه الاختيارات قبل البدء. لن يُرسل أي طلب حتى تؤكد.',
       'Back to edit':'العودة للتعديل', 'Confirm and start':'تأكيد وبدء',
@@ -102,7 +102,10 @@
       'Clear all app data?':'هل تريد مسح كل بيانات الأداة؟',
       'This permanently deletes your saved app data, including your Discord login, settings, badge history and saved game paths. The app will restart, and any running quests will stop. You will need to sign in again.':'سيؤدي ذلك إلى حذف جميع بيانات الأداة المحفوظة نهائيًا، بما فيها تسجيل دخول Discord والإعدادات وسجل الشارات ومسارات الألعاب المحفوظة. ستُعاد تشغيل الأداة وستتوقف المهام الجارية، وستحتاج إلى تسجيل الدخول مجددًا.',
       'Delete data and restart':'مسح البيانات وإعادة التشغيل',
-      'Badge requests submitted successfully':'تم إرسال طلبات الشارات بنجاح'
+      'Badge requests submitted successfully':'تم إرسال طلبات الشارات بنجاح',
+      'Badge Submission Failed':'فشل إرسال الشارات',
+      'Technical details':'التفاصيل التقنية',
+      'Copy':'نسخ', 'OK':'حسناً'
     }
   };
   let activeLocale = storage.get('sb3-lang', 'en');
@@ -262,8 +265,7 @@
     $('update-panel').hidden = name !== 'update';
   }
 
-  function setMembershipBusy(busy, message = '') {
-  }
+  function setMembershipBusy(busy, message = '') {}
 
   function setLoginBusy(busy) {
     const button = $('login-button');
@@ -272,9 +274,7 @@
     if (status) status.textContent = busy ? translated('Checking your Discord account…') : '';
   }
 
-  function setHasSavedSession(value) {
-    state.hasSavedSession = Boolean(value);
-  }
+  function setHasSavedSession(value) { state.hasSavedSession = Boolean(value); }
 
   function setAvatar(url, user = {}) {
     state.user = user; state.avatar = url || '';
@@ -432,12 +432,14 @@
   let startupHealthResolved = false;
   let startupReleaseTimer = null;
   let pendingHealth = null;
+
   function resetToLoginAfterTimeout() {
     showScreen(state.hasSavedSession ? 'main' : 'login');
     const status = $('auth-status');
     if (status) status.textContent = translated('The sign-in check timed out. Your session was kept. Please retry.');
     toast('Sign-in check timed out. Your session was kept.');
   }
+
   function applyHealth(r) {
     if (!r || r.status === 'hold' || r.status === 'splash') return;
     if (state.screen === 'splash' && !startupReleased) {
@@ -462,15 +464,13 @@
     else if (r.status === 'membership') {
       state.hasSavedSession = true;
       showScreen('membership');
-      if (membershipPollingActive && r.reason !== 'network') {
-        setMembershipBusy(true, 'Checking your server membership…');
-      } else if (r.reason === 'network') {
-        setMembershipBusy(false, 'Could not check membership. Please try again.');
-      }
+      if (membershipPollingActive && r.reason !== 'network') setMembershipBusy(true, 'Checking your server membership…');
+      else if (r.reason === 'network') setMembershipBusy(false, 'Could not check membership. Please try again.');
     }
     else if (r.status === 'login') { membershipPollingActive = false; state.hasSavedSession = false; setLoginBusy(false); showScreen('login'); }
     else if (r.status === 'main') { membershipPollingActive = false; state.hasSavedSession = true; setLoginBusy(false); setMembershipBusy(false); showScreen('main'); }
   }
+
   function releaseStartupWithHealth() {
     if (startupReleased || !startupMinDurationElapsed || !pendingHealth) return;
     startupReleased = true;
@@ -478,6 +478,7 @@
     pendingHealth = null;
     applyHealth(result);
   }
+
   function scheduleStartupRelease() {
     if (!bootstrapReady || startupReleaseTimer || startupMinDurationElapsed) return;
     const delay = Math.max(0, STARTUP_SPLASH_MS - (performance.now() - startupStartedAt));
@@ -487,6 +488,7 @@
       releaseStartupWithHealth();
     }, delay);
   }
+
   async function healthTick() {
     const b = api();
     if (!b?.health_check || healthInFlight || !['splash','login','membership','main','update'].includes(state.screen)) return;
@@ -613,13 +615,13 @@
     const modal = $('badge-error-modal');
     if (!modal) return;
     const title = $('badge-error-title');
-    if (title) title.textContent = activeLocale === 'ar' ? 'فشل إرسال الشارات' : 'Badge Submission Failed';
+    if (title) title.textContent = translated('Badge Submission Failed');
     const detailsLabel = $('badge-error-details-label');
-    if (detailsLabel) detailsLabel.textContent = activeLocale === 'ar' ? 'التفاصيل التقنية' : 'Technical details';
+    if (detailsLabel) detailsLabel.textContent = translated('Technical details');
     const copyBtn = $('copy-badge-error');
-    if (copyBtn) copyBtn.textContent = activeLocale === 'ar' ? 'نسخ' : 'Copy';
+    if (copyBtn) copyBtn.textContent = translated('Copy');
     const dismissBtn = $('badge-error-dismiss');
-    if (dismissBtn) dismissBtn.textContent = activeLocale === 'ar' ? 'حسناً' : 'OK';
+    if (dismissBtn) dismissBtn.textContent = translated('OK');
     const message = $('badge-error-message');
     if (message) message.textContent = friendlyBadgeError(summary);
 
@@ -796,10 +798,7 @@
     const requestId = ++badgeConfirmationEstimateRequest;
     renderBadgeConfirmation(null, true);
     const bridge = api();
-    if (!bridge?.estimate_badge_completion) {
-      renderBadgeConfirmation(null, false);
-      return;
-    }
+    if (!bridge?.estimate_badge_completion) { renderBadgeConfirmation(null, false); return; }
     Promise.resolve().then(() => bridge.estimate_badge_completion({ sections: badgeCompletionRequests(badgeConfirmationSelection) }))
       .then(response => {
         if (requestId !== badgeConfirmationEstimateRequest || !badgeConfirmationSelection) return;
@@ -1099,17 +1098,10 @@
     try {
       const result = api()?.badge_login_state?.();
       if (result && typeof result.then === 'function') {
-        result.then(r => {
-          if (r?.authenticated) showBadgeSelectPanel(); else showBadgeLoginPanel();
-        }).catch(() => showBadgeLoginPanel());
-      } else if (result?.authenticated) {
-        showBadgeSelectPanel();
-      } else {
-        showBadgeLoginPanel();
-      }
-    } catch (_) {
-      showBadgeLoginPanel();
-    }
+        result.then(r => { if (r?.authenticated) showBadgeSelectPanel(); else showBadgeLoginPanel(); }).catch(() => showBadgeLoginPanel());
+      } else if (result?.authenticated) { showBadgeSelectPanel(); }
+      else { showBadgeLoginPanel(); }
+    } catch (_) { showBadgeLoginPanel(); }
   }
 
   async function loginDiscordWeb() {
@@ -1122,7 +1114,7 @@
     try {
       const bridge = api();
       if (!bridge?.login_discord_web) {
-        btn.disabled = false; btn.textContent = translated('Login to Discord Web');
+        btn.disabled = false; btn.textContent = translated('Continue with Discord');
         state.badgeLoginActive = false;
         document.body.classList.remove('badge-login-active');
         showBadgeLoginError('Bridge not ready.');
@@ -1131,13 +1123,13 @@
       const result = await bridge.login_discord_web();
       if (!result?.ok) {
         showBadgeLoginError('Login failed: ' + (result?.error || 'unknown'));
-        btn.disabled = false; btn.textContent = translated('Login to Discord Web');
+        btn.disabled = false; btn.textContent = translated('Continue with Discord');
         state.badgeLoginActive = false;
         document.body.classList.remove('badge-login-active');
       }
     } catch (e) {
       showBadgeLoginError('Login error: ' + (e?.message || e));
-      btn.disabled = false; btn.textContent = translated('Login to Discord Web');
+      btn.disabled = false; btn.textContent = translated('Continue with Discord');
       state.badgeLoginActive = false;
       document.body.classList.remove('badge-login-active');
     }
@@ -1145,7 +1137,7 @@
 
   function onBadgeLoginResult(result) {
     const btn = $('badges-login-btn');
-    if (btn) { btn.disabled = false; btn.textContent = translated('Login to Discord Web'); }
+    if (btn) { btn.disabled = false; btn.textContent = translated('Continue with Discord'); }
     state.badgeLoginActive = false;
     document.body.classList.remove('badge-login-active');
     if (result?.ok) {
@@ -1279,10 +1271,7 @@
       const requested = Math.max(0, Number(item.requested ?? item.target) || 0);
       badgeRunSummary.sections[item.type] = {
         ...(badgeRunSummary.sections[item.type] || {}),
-        type: item.type,
-        requested,
-        completed: 0,
-        remaining: requested,
+        type: item.type, requested, completed: 0, remaining: requested,
         executable: Math.max(0, Number(item.executable ?? item.target ?? requested) || 0),
         unit: item.unit || (item.type === 'variety' ? 'games' : item.type === 'time' ? 'hrs' : 'badge'),
         state: 'pending',
@@ -1417,9 +1406,7 @@
     badgeRunSummary.sections ||= {};
     badgeRunSummary.sections[section] = {
       ...(badgeRunSummary.sections[section] || {}),
-      type: section,
-      requested,
-      completed,
+      type: section, requested, completed,
       remaining: Math.max(0, requested - completed),
       executable: Math.max(0, Number(update.executable ?? requested) || 0),
       unit: update.unit || (section === 'variety' ? 'games' : section === 'time' ? 'hrs' : 'badge'),
@@ -1473,7 +1460,7 @@
 
     const showSuccessToast = badgeRunSummary.status === 'success' && allSubmitted;
 
-    // حفظ الملخص قبل resetBadgeRunView الذي يصفّر badgeRunSummary
+    // ⚠️ حفظ الملخص قبل resetBadgeRunView (الذي يصفّر badgeRunSummary)
     const finalSummary = {
       status: badgeRunSummary.status,
       error: badgeRunSummary.error,
@@ -1584,14 +1571,12 @@
     if (e.target.id === 'badge-error-modal') closeBadgeErrorModal();
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !$('badge-error-modal').hidden) {
-      closeBadgeErrorModal();
-    }
+    if (e.key === 'Escape' && !$('badge-error-modal').hidden) closeBadgeErrorModal();
   });
   $('confirm-logout').onclick = () => { $('logout-modal').hidden = true; api()?.logout?.(); showScreen('login'); };
   $('cancel-logout').onclick = () => { $('logout-modal').hidden = true; };
   $('logout-modal').addEventListener('click', e => { if (e.target.id === 'logout-modal') $('logout-modal').hidden = true; });
-    $('login-button').onclick = () => {
+  $('login-button').onclick = () => {
     const bridge = api();
     if (!bridge?.open_login) { toast('Bridge not ready.'); return; }
     cancelHealthChecks();
@@ -1601,24 +1586,13 @@
     catch (e) { setLoginBusy(false); toast(e?.message || 'Login failed:'); }
   };
   $('join-button').onclick = () => beginMembershipPolling(true);
-  
-  const backToLoginBtn = $('back-to-login-button');
-  if (backToLoginBtn) {
-    backToLoginBtn.onclick = () => {
-      cancelHealthChecks();
-      membershipPollingActive = false;
-      state.hasSavedSession = false;
-      showScreen('login');
-      api()?.logout?.();
-    };
-  }
-  
-  const logoutBtn = $('logout-button');
-  if (logoutBtn) {
-    logoutBtn.onclick = () => {
-      $('logout-modal').hidden = false;
-    };
-  }
+  $('back-to-login-button').onclick = () => {
+    cancelHealthChecks();
+    membershipPollingActive = false;
+    state.hasSavedSession = false;
+    showScreen('login');
+    api()?.logout?.();
+  };
   $('update-button').onclick = () => api()?.install_update?.() || toast('Starting update download');
   $('cancel-update').onclick = () => api()?.cancel_update?.() || toast('Cancelling update');
   $('window-minimize').onclick = () => api()?.minimize_window?.();
@@ -1644,19 +1618,12 @@
     }
   });
   document.addEventListener('mouseup', () => { dragState = null; });
-  // ========== [End global drag] ==========
 
   window.sb3Web = {
-    bootstrap,
-    setGames,
+    bootstrap, setGames,
     setQueue: q => { state.queue = q || []; renderQueue(); },
-    notify: toast,
-    showScreen,
-    onBadgeLoginResult,
-    setMembershipBusy,
-    setLoginBusy,
-    setHasSavedSession,
-    setUserCount,
+    notify: toast, showScreen, onBadgeLoginResult,
+    setMembershipBusy, setLoginBusy, setHasSavedSession, setUserCount,
     clearAppDataAndRestart: requestClearAppDataConfirmation,
   };
 
