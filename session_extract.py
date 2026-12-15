@@ -13,7 +13,7 @@ except ImportError:
 
 
 def extract_discord_token_from_webview(window) -> dict[str, str]:
-    """يسحب التوكن، البصمة، وبصمة المتصفح من Discord Web."""
+    """يسحب التوكن، البصمة (SP)، وبصمة المتصفح من Discord Web."""
     if not window:
         return {}
 
@@ -34,9 +34,38 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
             let sp = null;
             let fingerprint = null;
 
-            try { sp = localStorage.getItem('SP'); } catch (_) {}
-            try { fingerprint = localStorage.getItem('fingerprint'); } catch (_) {}
+            // 1) محاولة سحب SP من webpackChunkdiscord_app (الطريقة الحديثة)
+            try {
+                const chunk = webpackChunkdiscord_app;
+                const req = chunk.push([[Math.random()], {}, (r) => r]);
+                chunk.pop();
+                for (const id in req.c) {
+                    try {
+                        const m = req.c[id] && req.c[id].exports;
+                        if (!m) continue;
+                        // البحث عن getSuperPropertiesBase64
+                        if (m.default && typeof m.default.getSuperPropertiesBase64 === 'function') {
+                            const val = m.default.getSuperPropertiesBase64();
+                            if (val && typeof val === 'string' && val.length > 20) {
+                                sp = val;
+                            }
+                        }
+                        if (m.getSuperPropertiesBase64 && typeof m.getSuperPropertiesBase64 === 'function') {
+                            const val = m.getSuperPropertiesBase64();
+                            if (val && typeof val === 'string' && val.length > 20) {
+                                sp = val;
+                            }
+                        }
+                    } catch (_) {}
+                }
+            } catch (_) {}
 
+            // 2) احتياطي: localStorage
+            if (!sp) {
+                try { sp = localStorage.getItem('SP'); } catch (_) {}
+            }
+
+            // 3) سحب التوكن
             try {
                 const chunk = webpackChunkdiscord_app;
                 const req = chunk.push([[Math.random()], {}, (r) => r]);
@@ -71,6 +100,20 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
                     }
                 } catch (_) {}
             }
+
+            // 4) توليد X-Fingerprint (UUID عشوائي) إذا لم يوجد
+            try {
+                if (!fingerprint) {
+                    fingerprint = localStorage.getItem('fingerprint');
+                }
+                if (!fingerprint) {
+                    fingerprint = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                        const r = Math.random() * 16 | 0;
+                        const v = c === 'x' ? r : (r & 0x3 | 0x8);
+                        return v.toString(16);
+                    });
+                }
+            } catch (_) {}
 
             return JSON.stringify({
                 authorization: token || "",
@@ -125,27 +168,15 @@ def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, str]:
             data = extract_discord_token_from_webview(window)
             auth = (data.get("authorization") or "").strip()
             if auth:
-                # انتظر ثانيتين إضافيتين ليتملأ SP / fingerprint بالكامل
                 time.sleep(2)
                 data2 = extract_discord_token_from_webview(window)
                 if (data2.get("super_properties") or "") and (data2.get("fingerprint") or ""):
                     data = data2
                 else:
-                    # دمج: خذ القيمة الأفضل لكل حقل (لا تفقد التوكن)
                     for k in ("super_properties", "fingerprint", "cookie"):
                         if not data.get(k) and data2.get(k):
                             data[k] = data2[k]
-                    # إذا كان SP في data2 أطول، استخدمه (أكثر اكتمالاً)
-                    if len(data2.get("super_properties") or "") > len(data.get("super_properties") or ""):
-                        data["super_properties"] = data2["super_properties"]
-                    if len(data2.get("fingerprint") or "") > len(data.get("fingerprint") or ""):
-                        data["fingerprint"] = data2["fingerprint"]
-                print(
-                    f"[extract] token OK. "
-                    f"SP={len(data.get('super_properties',''))} "
-                    f"FP={len(data.get('fingerprint',''))} "
-                    f"cookie={len(data.get('cookie',''))}"
-                )
+                print(f"[extract] token OK. SP={len(data.get('super_properties',''))} FP={len(data.get('fingerprint',''))}")
                 result.update(data)
                 done.set()
                 try:
