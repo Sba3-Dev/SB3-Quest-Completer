@@ -555,8 +555,9 @@
   let badgeRunSnapshot = null;
   let badgeRunSummary = null;
   let badgeRafId = null;
-  let badgeWebUser = null;   // Logged-in web account (for badge panel header)
-  let badgeWebStatus = null; // Extraction status after web login
+  let badgeWebUser = null;
+  let badgeWebStatus = null;
+
   // ═════ [10-BADGE_ERROR_MODAL] ══════════════════════════════════
   const BADGE_ERROR_MESSAGES = {
     en: {
@@ -1081,7 +1082,7 @@
     }
   }
 
-    // ═════ [16-BADGE_PANELS_LOGIN] ═════════════════════════════════
+  // ═════ [16-BADGE_PANELS_LOGIN] ═════════════════════════════════
   function showBadgeLoginPanel() {
     badgeLoggedIn = false;
     badgeWebUser = null;
@@ -1099,6 +1100,7 @@
     $('badges-select-panel').hidden = false;
     const loginError = $('badges-login-status');
     if (loginError) { loginError.hidden = true; loginError.textContent = ''; }
+    if (badgeWebStatus) updateBadgeSessionStatus(badgeWebStatus);
     updateBadgesUserInfo();
     updateBadgesStatus();
     setupBadgeCarousels();
@@ -1437,7 +1439,7 @@
     else showBadgeConfirmation();
   }
 
-    // ═════ [22-BADGE_CALLBACKS] ════════════════════════════════════
+  // ═════ [22-BADGE_CALLBACKS] ════════════════════════════════════
   window.updateBadgeProgress = function(update) {
     if (!update || typeof update !== 'object') return;
     const section = update.section;
@@ -1492,7 +1494,6 @@
     setBadgeButton('idle');
     $('badges-select-panel').classList.remove('badge-selection-locked');
 
-    // Ignore sections marked "unavailable" or "skipped" when checking completion
     const allSubmitted = badgeSelectionEntries(badgeRunSnapshot).length > 0
       && badgeSelectionEntries(badgeRunSnapshot).every(item => {
         const result = badgeRunSummary.sections[item.type] || {};
@@ -1501,7 +1502,6 @@
         return requested > 0 && Number(result.completed) >= requested;
       });
 
-    // Save summary before resetBadgeRunView clears badgeRunSummary
     const finalSummary = {
       status: badgeRunSummary.status,
       error: badgeRunSummary.error,
@@ -1510,7 +1510,6 @@
       sections: { ...badgeRunSummary.sections },
     };
 
-    // If status is partial because of an unavailable section only, treat as success
     if (finalSummary.status === 'partial') {
       const relevantSections = Object.values(finalSummary.sections)
         .filter(s => s.state !== 'unavailable' && s.state !== 'skipped');
@@ -1542,6 +1541,7 @@
       showBadgeErrorModal(finalSummary);
     }
   };
+
   // ═════ [23-ACTION_CLEAR_DATA] ══════════════════════════════════
   function action(name) {
     if (name === 'logout') { $('logout-modal').hidden = false; $('account-menu').hidden = true; }
