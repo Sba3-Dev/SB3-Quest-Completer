@@ -183,8 +183,8 @@ class WebRuntime:
         self._badge_login_queue = None
         self._badge_login_session_file: Path | None = None
         self.tray_icon = None
-        self._badge_session_file = self.mina.application_data_dir() / "badge_session.json"
         # Session is memory-only; remove any leftover file from previous versions.
+        self._badge_session_file = self.mina.application_data_dir() / "badge_session.json"
         self._clear_badge_session()
 
     def _clear_badge_session(self) -> None:
@@ -834,7 +834,6 @@ class WebRuntime:
             return {"ok": False, "error": f"missing_module: {e}"}
         session = open_discord_web_for_token(timeout_seconds=150)
         auth = (session.get("authorization") or "").strip()
-        cookie = (session.get("cookie") or "").strip()
         sp = (session.get("super_properties") or "").strip()
         fp = (session.get("fingerprint") or "").strip()
         if not auth:
@@ -843,7 +842,7 @@ class WebRuntime:
         if not games:
             return {"ok": False, "error": "no_games_loaded"}
         try:
-            client = ScienceClient(auth, cookie=cookie, super_properties=sp, fingerprint=fp)
+            client = ScienceClient(auth, super_properties=sp, fingerprint=fp)
             client.fetch_analytics_token()
             if hasattr(client, "claim_playtime"):
                 batches = client.claim_playtime(games, hours_per_game=50.0)
@@ -972,16 +971,11 @@ class WebRuntime:
             except Exception as e:
                 self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': f'parse_error: {e}'})})")
                 return
-status_summary = {
-                        "token": bool((session.get("authorization") or "").strip()),
-                        "sp": bool((session.get("super_properties") or "").strip()),
-                        "fp": bool((session.get("fingerprint") or "").strip()),
-                        "user": bool(isinstance(user_info, dict) and user_info.get("id")),
-                    }
-                    print("[Badge login] Extraction status:", status_summary)
-                    self._evaluate(
-                        f"window.sb3Web.onBadgeLoginResult({self._json({'ok': True, 'user': user_info, 'avatar_url': avatar_url, 'status': status_summary})})"
-                    )
+            if result.get("ok"):
+                session = result.get("session") or {}
+                if (session.get("authorization") or "").strip():
+                    self._discord_web_session = session
+                    self._clear_badge_session()
 
                     # Fetch web user info for badges header
                     user_info = session.get("user") if isinstance(session.get("user"), dict) else None
@@ -999,8 +993,6 @@ status_summary = {
                                 headers["X-Super-Properties"] = session["super_properties"]
                             if session.get("fingerprint"):
                                 headers["X-Fingerprint"] = session["fingerprint"]
-                            if session.get("cookie"):
-                                headers["Cookie"] = session["cookie"]
                             r = requests.get("https://discord.com/api/v9/users/@me", headers=headers, timeout=15)
                             if r.status_code == 200:
                                 me = r.json()
@@ -1023,8 +1015,16 @@ status_summary = {
                             idx = ((int(uid) >> 22) % 6) if uid.isdigit() else 0
                             avatar_url = f"https://cdn.discordapp.com/embed/avatars/{idx}.png?size=128"
 
+                    status_summary = {
+                        "token": bool((session.get("authorization") or "").strip()),
+                        "sp": bool((session.get("super_properties") or "").strip()),
+                        "fp": bool((session.get("fingerprint") or "").strip()),
+                        "user": bool(isinstance(user_info, dict) and user_info.get("id")),
+                    }
+                    print("[Badge login] Extraction status:", status_summary)
+
                     self._evaluate(
-                        f"window.sb3Web.onBadgeLoginResult({self._json({'ok': True, 'user': user_info, 'avatar_url': avatar_url})})"
+                        f"window.sb3Web.onBadgeLoginResult({self._json({'ok': True, 'user': user_info, 'avatar_url': avatar_url, 'status': status_summary})})"
                     )
                 else:
                     self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': 'empty_token'})})")
@@ -1048,7 +1048,6 @@ status_summary = {
     def check_account_badges(self) -> dict[str, Any]:
         session = self._discord_web_session or {}
         auth = (session.get("authorization") or "").strip()
-        cookie = (session.get("cookie") or "").strip()
         sp = (session.get("super_properties") or "").strip()
         fp = (session.get("fingerprint") or "").strip()
         if not auth:
@@ -1064,8 +1063,6 @@ status_summary = {
             "Origin": "https://discord.com",
             "Referer": "https://discord.com/channels/@me",
         }
-        if cookie:
-            headers["Cookie"] = cookie
         if sp:
             headers["X-Super-Properties"] = sp
         if fp:
@@ -1271,7 +1268,6 @@ status_summary = {
         error_stage = None
         diagnostics = {
             "auth_present": False,
-            "cookie_len": 0,
             "sp_len": 0,
             "fp_len": 0,
             "games_loaded": 0,
@@ -1296,10 +1292,9 @@ status_summary = {
             )
 
         def finish() -> None:
-            # Treat "unavailable" sections (like HypeSquad) as non-failures
             relevant = [item for item in results.values() if item["state"] not in ("unavailable", "skipped")]
             if not relevant:
-                status = "success"  # nothing actionable failed
+                status = "success"
             else:
                 all_complete = all(float(item["completed"]) >= float(item["requested"]) for item in relevant)
                 any_complete = any(float(item["completed"]) > 0 for item in relevant)
@@ -1338,11 +1333,9 @@ status_summary = {
             stage = "read_session"
             session = self._discord_web_session or {}
             auth = (session.get("authorization") or "").strip()
-            cookie = (session.get("cookie") or "").strip()
             sp = (session.get("super_properties") or "").strip()
             fp = (session.get("fingerprint") or "").strip()
             diagnostics["auth_present"] = bool(auth)
-            diagnostics["cookie_len"] = len(cookie)
             diagnostics["sp_len"] = len(sp)
             diagnostics["fp_len"] = len(fp)
             if not auth:
@@ -1356,7 +1349,7 @@ status_summary = {
             diagnostics["games_loaded"] = len(games)
 
             stage = "create_client"
-            client = ScienceClient(auth, cookie=cookie, super_properties=sp, fingerprint=fp)
+            client = ScienceClient(auth, super_properties=sp, fingerprint=fp)
 
             stage = "fetch_analytics_token"
             client.fetch_analytics_token()
@@ -1387,7 +1380,7 @@ status_summary = {
                         else:
                             results[stype]["state"] = "unavailable"
                             report(stype, 0, 0, "unavailable")
-                            print("[Badge] HypeSquad unavailable (likely deprecated endpoint), continuing...")
+                            print("[Badge] HypeSquad unavailable, continuing...")
                     except Exception as hsq_exc:
                         print(f"[Badge] HypeSquad exception: {hsq_exc}")
                         results[stype]["state"] = "unavailable"
