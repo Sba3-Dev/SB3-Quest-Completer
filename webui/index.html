@@ -75,7 +75,9 @@
       </div>
 
       <div id="badges-select-panel" hidden>
-       <div id="badges-session-status" class="badges-session-status" hidden></div>
+        <div id="badges-session-status" class="badges-session-status" hidden></div>
+
+        <!-- Section 1: Game Variety -->
         <div class="badge-group" data-section="variety">
           <div class="badge-group-header">
             <span class="badge-group-number">1</span>
@@ -107,6 +109,7 @@
           </div>
         </div>
 
+        <!-- Section 2: Game Time -->
         <div class="badge-group" data-section="time">
           <div class="badge-group-header">
             <span class="badge-group-number">2</span>
@@ -138,6 +141,7 @@
           </div>
         </div>
 
+        <!-- Section 3: Streaming Hours (coming soon) -->
         <div class="badge-group badge-group-development" data-section="streaming" aria-disabled="true">
           <div class="badge-group-header">
             <span class="badge-group-number">3</span>
@@ -162,6 +166,7 @@
           </div>
         </div>
 
+        <!-- Section 4: HypeSquad -->
         <div class="badge-group" data-section="hypesquad">
           <div class="badge-group-header">
             <span class="badge-group-number">4</span>
@@ -220,7 +225,6 @@
     </section>
   </div>
 
-  <!-- ========== [Badge Error Modal] ========== -->
   <div id="badge-error-modal" class="modal-backdrop" hidden>
     <section class="badge-error-dialog" role="dialog" aria-modal="true" aria-labelledby="badge-error-title">
       <button id="close-badge-error" class="modal-close" type="button" aria-label="Close">×</button>
@@ -239,7 +243,6 @@
       </div>
     </section>
   </div>
-  <!-- ========== [End Badge Error Modal] ========== -->
 
   <div id="toast" class="toast" role="status"></div><script src="app.js"></script>
 </body>
