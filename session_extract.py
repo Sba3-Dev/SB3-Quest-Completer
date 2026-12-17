@@ -13,7 +13,7 @@ except ImportError:
 
 
 def extract_discord_token_from_webview(window) -> dict[str, str]:
-    """يسحب التوكن، البصمة (SP)، وبصمة المتصفح من Discord Web."""
+    """Extract authorization token, real Super Properties, fingerprint, and user info."""
     if not window:
         return {}
 
@@ -33,8 +33,9 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
             let token = null;
             let sp = null;
             let fingerprint = null;
+            let user = null;
 
-            // 1) محاولة سحب SP من webpackChunkdiscord_app (الطريقة الحديثة)
+            // 1) Extract real SP and User from webpackChunkdiscord_app
             try {
                 const chunk = webpackChunkdiscord_app;
                 const req = chunk.push([[Math.random()], {}, (r) => r]);
@@ -43,48 +44,84 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
                     try {
                         const m = req.c[id] && req.c[id].exports;
                         if (!m) continue;
-                        // البحث عن getSuperPropertiesBase64
-                        if (m.default && typeof m.default.getSuperPropertiesBase64 === 'function') {
-                            const val = m.default.getSuperPropertiesBase64();
-                            if (val && typeof val === 'string' && val.length > 20) {
-                                sp = val;
+
+                        // Real Super Properties Base64
+                        if (!sp) {
+                            const spFn =
+                                (m.default && typeof m.default.getSuperPropertiesBase64 === 'function' && m.default.getSuperPropertiesBase64) ||
+                                (typeof m.getSuperPropertiesBase64 === 'function' && m.getSuperPropertiesBase64) ||
+                                null;
+                            if (spFn) {
+                                const val = spFn();
+                                if (val && typeof val === 'string' && val.length > 20) {
+                                    sp = val;
+                                }
                             }
                         }
-                        if (m.getSuperPropertiesBase64 && typeof m.getSuperPropertiesBase64 === 'function') {
-                            const val = m.getSuperPropertiesBase64();
-                            if (val && typeof val === 'string' && val.length > 20) {
-                                sp = val;
+
+                        // Fingerprint if available
+                        if (!fingerprint) {
+                            const fpFn =
+                                (m.default && typeof m.default.getFingerprint === 'function' && m.default.getFingerprint) ||
+                                (typeof m.getFingerprint === 'function' && m.getFingerprint) ||
+                                null;
+                            if (fpFn) {
+                                const val = fpFn();
+                                if (val && typeof val === 'string' && val.length > 10) {
+                                    fingerprint = val;
+                                }
+                            }
+                        }
+
+                        // Current User from store
+                        if (!user) {
+                            const uFn =
+                                (m.default && typeof m.default.getCurrentUser === 'function' && m.default.getCurrentUser) ||
+                                (typeof m.getCurrentUser === 'function' && m.getCurrentUser) ||
+                                null;
+                            if (uFn) {
+                                const u = uFn();
+                                if (u && u.id) {
+                                    user = {
+                                        id: String(u.id),
+                                        username: u.username || "",
+                                        global_name: u.global_name || "",
+                                        avatar: u.avatar || ""
+                                    };
+                                }
+                            }
+                        }
+
+                        // Token from webpack
+                        if (!token) {
+                            const cand =
+                                (m.default && m.default.getToken && m.default.getToken()) ||
+                                (m.getToken && m.getToken()) ||
+                                null;
+                            if (looksLikeToken(cand)) {
+                                token = String(cand).replace(/^"|"$/g, '');
                             }
                         }
                     } catch (_) {}
                 }
             } catch (_) {}
 
-            // 2) احتياطي: localStorage
+            // 2) Fallbacks for SP / Fingerprint / Token
             if (!sp) {
                 try { sp = localStorage.getItem('SP'); } catch (_) {}
             }
-
-            // 3) سحب التوكن
-            try {
-                const chunk = webpackChunkdiscord_app;
-                const req = chunk.push([[Math.random()], {}, (r) => r]);
-                chunk.pop();
-                for (const id in req.c) {
-                    try {
-                        const m = req.c[id] && req.c[id].exports;
-                        if (!m) continue;
-                        const cand =
-                            (m.default && m.default.getToken && m.default.getToken()) ||
-                            (m.getToken && m.getToken()) ||
-                            null;
-                        if (looksLikeToken(cand)) {
-                            token = String(cand).replace(/^"|"$/g, '');
-                            break;
-                        }
-                    } catch (_) {}
-                }
-            } catch (_) {}
+            if (!fingerprint) {
+                try { fingerprint = localStorage.getItem('fingerprint'); } catch (_) {}
+            }
+            if (!fingerprint) {
+                try {
+                    fingerprint = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                        const r = Math.random() * 16 | 0;
+                        const v = c === 'x' ? r : (r & 0x3 | 0x8);
+                        return v.toString(16);
+                    });
+                } catch (_) {}
+            }
 
             if (!token) {
                 try {
@@ -101,28 +138,22 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
                 } catch (_) {}
             }
 
-            // 4) توليد X-Fingerprint (UUID عشوائي) إذا لم يوجد
-            try {
-                if (!fingerprint) {
-                    fingerprint = localStorage.getItem('fingerprint');
-                }
-                if (!fingerprint) {
-                    fingerprint = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-                        const r = Math.random() * 16 | 0;
-                        const v = c === 'x' ? r : (r & 0x3 | 0x8);
-                        return v.toString(16);
-                    });
-                }
-            } catch (_) {}
-
             return JSON.stringify({
                 authorization: token || "",
                 cookie: document.cookie || "",
                 super_properties: sp || "",
-                fingerprint: fingerprint || ""
+                fingerprint: fingerprint || "",
+                user: user || null
             });
         } catch (e) {
-            return JSON.stringify({ authorization: "", cookie: "", super_properties: "", fingerprint: "", error: String(e) });
+            return JSON.stringify({
+                authorization: "",
+                cookie: "",
+                super_properties: "",
+                fingerprint: "",
+                user: null,
+                error: String(e)
+            });
         }
     })();
     """
@@ -135,29 +166,32 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
         if not isinstance(data, dict):
             return {}
         auth = str(data.get("authorization") or "").strip().replace('"', "")
+        user = data.get("user") if isinstance(data.get("user"), dict) else None
         if not auth or auth.startswith("{") or "locale" in auth:
             return {
                 "authorization": "",
                 "cookie": str(data.get("cookie") or "").strip(),
                 "super_properties": str(data.get("super_properties") or "").strip(),
                 "fingerprint": str(data.get("fingerprint") or "").strip(),
+                "user": user,
             }
         return {
             "authorization": auth,
             "cookie": str(data.get("cookie") or "").strip(),
             "super_properties": str(data.get("super_properties") or "").strip(),
             "fingerprint": str(data.get("fingerprint") or "").strip(),
+            "user": user,
         }
     except Exception:
         return {}
 
 
-def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, str]:
-    """يفتح Discord Web ويسحب البيانات بعد تسجيل الدخول."""
+def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, Any]:
+    """Open Discord Web and extract session data after login."""
     if not webview:
         raise RuntimeError("pywebview is required")
 
-    result: dict[str, str] = {}
+    result: dict[str, Any] = {}
     done = threading.Event()
 
     def try_extract(window: Any) -> None:
@@ -173,10 +207,19 @@ def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, str]:
                 if (data2.get("super_properties") or "") and (data2.get("fingerprint") or ""):
                     data = data2
                 else:
-                    for k in ("super_properties", "fingerprint", "cookie"):
+                    for k in ("super_properties", "fingerprint", "cookie", "user"):
                         if not data.get(k) and data2.get(k):
                             data[k] = data2[k]
-                print(f"[extract] token OK. SP={len(data.get('super_properties',''))} FP={len(data.get('fingerprint',''))}")
+                    if len(data2.get("super_properties") or "") > len(data.get("super_properties") or ""):
+                        data["super_properties"] = data2["super_properties"]
+                    if len(data2.get("fingerprint") or "") > len(data.get("fingerprint") or ""):
+                        data["fingerprint"] = data2["fingerprint"]
+                print(
+                    f"[extract] token OK. "
+                    f"SP={len(data.get('super_properties',''))} "
+                    f"FP={len(data.get('fingerprint',''))} "
+                    f"cookie={len(data.get('cookie',''))}"
+                )
                 result.update(data)
                 done.set()
                 try:
