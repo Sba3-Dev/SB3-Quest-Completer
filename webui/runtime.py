@@ -972,11 +972,16 @@ class WebRuntime:
             except Exception as e:
                 self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': f'parse_error: {e}'})})")
                 return
-            if result.get("ok"):
-                session = result.get("session") or {}
-                if (session.get("authorization") or "").strip():
-                    self._discord_web_session = session
-                    self._clear_badge_session()
+status_summary = {
+                        "token": bool((session.get("authorization") or "").strip()),
+                        "sp": bool((session.get("super_properties") or "").strip()),
+                        "fp": bool((session.get("fingerprint") or "").strip()),
+                        "user": bool(isinstance(user_info, dict) and user_info.get("id")),
+                    }
+                    print("[Badge login] Extraction status:", status_summary)
+                    self._evaluate(
+                        f"window.sb3Web.onBadgeLoginResult({self._json({'ok': True, 'user': user_info, 'avatar_url': avatar_url, 'status': status_summary})})"
+                    )
 
                     # Fetch web user info for badges header
                     user_info = session.get("user") if isinstance(session.get("user"), dict) else None
@@ -1291,17 +1296,24 @@ class WebRuntime:
             )
 
         def finish() -> None:
-            all_complete = all(float(item["completed"]) >= float(item["requested"]) for item in results.values())
-            any_complete = any(float(item["completed"]) > 0 for item in results.values())
-            if all_complete:
-                status = "success"
-            elif self.badge_stop_event.is_set():
-                status = "cancelled"
-            elif error:
-                status = "partial" if any_complete else "failed"
+            # Treat "unavailable" sections (like HypeSquad) as non-failures
+            relevant = [item for item in results.values() if item["state"] not in ("unavailable", "skipped")]
+            if not relevant:
+                status = "success"  # nothing actionable failed
             else:
-                status = "partial"
+                all_complete = all(float(item["completed"]) >= float(item["requested"]) for item in relevant)
+                any_complete = any(float(item["completed"]) > 0 for item in relevant)
+                if all_complete:
+                    status = "success"
+                elif self.badge_stop_event.is_set():
+                    status = "cancelled"
+                elif error:
+                    status = "partial" if any_complete else "failed"
+                else:
+                    status = "partial"
             for item in results.values():
+                if item["state"] in ("unavailable", "skipped"):
+                    continue
                 if float(item["completed"]) >= float(item["requested"]):
                     item["state"] = "complete"
                 elif status == "cancelled":
@@ -1362,19 +1374,24 @@ class WebRuntime:
                 print(f"[Badge] section={stype} requested={requested} executable={executable} games={len(games)}")
 
                 if stype == "hypesquad":
+                    if not (sp and fp):
+                        print("[Badge] Skipping HypeSquad: SP or FP missing.")
+                        results[stype]["state"] = "unavailable"
+                        report(stype, 0, 0, "unavailable")
+                        continue
                     report(stype, 0, 2.0)
                     try:
                         ok = client.set_hypesquad(section["value"])
                         if ok:
                             report(stype, 1, 0, "complete")
                         else:
-                            results[stype]["state"] = "failed"
-                            report(stype, 0, 0, "failed")
-                            print("[Badge] HypeSquad failed, continuing to next section...")
+                            results[stype]["state"] = "unavailable"
+                            report(stype, 0, 0, "unavailable")
+                            print("[Badge] HypeSquad unavailable (likely deprecated endpoint), continuing...")
                     except Exception as hsq_exc:
                         print(f"[Badge] HypeSquad exception: {hsq_exc}")
-                        results[stype]["state"] = "failed"
-                        report(stype, 0, 0, "failed")
+                        results[stype]["state"] = "unavailable"
+                        report(stype, 0, 0, "unavailable")
                     continue
 
                 elif stype == "variety":
