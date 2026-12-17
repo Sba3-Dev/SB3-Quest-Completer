@@ -555,8 +555,8 @@
   let badgeRunSnapshot = null;
   let badgeRunSummary = null;
   let badgeRafId = null;
-  let badgeWebUser = null; // Logged-in web account (for badge panel header)
-
+  let badgeWebUser = null;   // Logged-in web account (for badge panel header)
+  let badgeWebStatus = null; // Extraction status after web login
   // ═════ [10-BADGE_ERROR_MODAL] ══════════════════════════════════
   const BADGE_ERROR_MESSAGES = {
     en: {
@@ -1022,6 +1022,26 @@
       }
     }
   }
+  function updateBadgeSessionStatus(status) {
+    badgeWebStatus = status || null;
+    const el = $('badges-session-status');
+    if (!el) return;
+    if (!status) { el.hidden = true; el.replaceChildren(); return; }
+    el.hidden = false;
+    el.replaceChildren();
+    const items = [
+      { key: 'token', label: 'Token' },
+      { key: 'sp', label: 'SP' },
+      { key: 'fp', label: 'FP' },
+      { key: 'user', label: 'User' },
+    ];
+    items.forEach(item => {
+      const span = document.createElement('span');
+      span.className = 'sess-item ' + (status[item.key] ? 'ok' : 'missing');
+      span.textContent = item.label + ': ' + (status[item.key] ? '✓' : '✗');
+      el.append(span);
+    });
+  }
   async function scanAccountBadges(manual = false) {
     if (badgeScanInProgress) return;
     badgeScanInProgress = true;
@@ -1061,10 +1081,11 @@
     }
   }
 
-  // ═════ [16-BADGE_PANELS_LOGIN] ═════════════════════════════════
+    // ═════ [16-BADGE_PANELS_LOGIN] ═════════════════════════════════
   function showBadgeLoginPanel() {
     badgeLoggedIn = false;
     badgeWebUser = null;
+    updateBadgeSessionStatus(null);
     $('refresh-badges').hidden = true;
     $('badges-login-panel').hidden = false;
     $('badges-select-panel').hidden = true;
@@ -1139,11 +1160,13 @@
           avatar_url: result.avatar_url || ''
         };
       }
+      if (result.status) updateBadgeSessionStatus(result.status);
       updateBadgesUserInfo();
       showBadgeSelectPanel();
       toast('Logged in to Discord Web');
     } else {
       badgeWebUser = null;
+      updateBadgeSessionStatus(null);
       showBadgeLoginPanel();
       const error = result?.error || 'unknown';
       if (error === 'empty_token') showBadgeLoginError('Discord sign-in could not be confirmed. Close the Discord window and try again.');
@@ -1414,7 +1437,7 @@
     else showBadgeConfirmation();
   }
 
-  // ═════ [22-BADGE_CALLBACKS] ════════════════════════════════════
+    // ═════ [22-BADGE_CALLBACKS] ════════════════════════════════════
   window.updateBadgeProgress = function(update) {
     if (!update || typeof update !== 'object') return;
     const section = update.section;
@@ -1469,14 +1492,14 @@
     setBadgeButton('idle');
     $('badges-select-panel').classList.remove('badge-selection-locked');
 
+    // Ignore sections marked "unavailable" or "skipped" when checking completion
     const allSubmitted = badgeSelectionEntries(badgeRunSnapshot).length > 0
       && badgeSelectionEntries(badgeRunSnapshot).every(item => {
         const result = badgeRunSummary.sections[item.type] || {};
+        if (result.state === 'unavailable' || result.state === 'skipped') return true;
         const requested = Math.max(0, Number(result.requested ?? item.requested) || 0);
         return requested > 0 && Number(result.completed) >= requested;
       });
-
-    const showSuccessToast = badgeRunSummary.status === 'success' && allSubmitted;
 
     // Save summary before resetBadgeRunView clears badgeRunSummary
     const finalSummary = {
@@ -1487,10 +1510,25 @@
       sections: { ...badgeRunSummary.sections },
     };
 
+    // If status is partial because of an unavailable section only, treat as success
+    if (finalSummary.status === 'partial') {
+      const relevantSections = Object.values(finalSummary.sections)
+        .filter(s => s.state !== 'unavailable' && s.state !== 'skipped');
+      const allRelevantComplete = relevantSections.length > 0 &&
+        relevantSections.every(s => Number(s.completed) >= Number(s.requested));
+      if (allRelevantComplete) {
+        finalSummary.status = 'success';
+        finalSummary.error = null;
+        finalSummary.error_stage = null;
+      }
+    }
+
     if (finalSummary.status === 'partial' && !finalSummary.error) {
       finalSummary.error = 'partial';
       finalSummary.error_stage = finalSummary.error_stage || 'partial_completion';
     }
+
+    const showSuccessToast = (finalSummary.status === 'success') && allSubmitted;
 
     resetBadgeRunView();
 
@@ -1504,7 +1542,6 @@
       showBadgeErrorModal(finalSummary);
     }
   };
-
   // ═════ [23-ACTION_CLEAR_DATA] ══════════════════════════════════
   function action(name) {
     if (name === 'logout') { $('logout-modal').hidden = false; $('account-menu').hidden = true; }
