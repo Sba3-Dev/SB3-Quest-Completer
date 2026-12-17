@@ -1,271 +1,307 @@
-# session_extract.py
 from __future__ import annotations
 
 import json
-import threading
+import random
 import time
-from typing import Any
+import math
+import hashlib
+import uuid
+import base64
+from typing import Any, Callable
 
 try:
-    import webview
+    import requests
 except ImportError:
-    webview = None
+    requests = None
 
 
-def extract_discord_token_from_webview(window) -> dict[str, Any]:
-    """Extract token, Super Properties, fingerprint, and user info."""
-    if not window:
-        return {}
+SCIENCE_URL = "https://discord.com/api/v9/science"
+ME_ANALYTICS_URL = "https://discord.com/api/v9/users/@me?with_analytics_token=true"
+ME_URL = "https://discord.com/api/v9/users/@me"
+HYPESQUAD_URL = "https://discord.com/api/v9/hypesquad/online"
 
-    js = r"""
-    (function () {
-        function looksLikeToken(v) {
-            if (!v || typeof v !== 'string') return false;
-            v = v.replace(/^"|"$/g, '').trim();
-            if (v.length < 40) return false;
-            if (v.startsWith('{') || v.startsWith('[')) return false;
-            if (v.includes('locale') || v.includes(' ')) return false;
-            if (v.startsWith('mfa.') || v.includes('.')) return true;
-            return /^[A-Za-z0-9._-]+$/.test(v);
-        }
-
-        try {
-            let token = null;
-            let sp = null;
-            let fingerprint = null;
-            let user = null;
-
-            try {
-                const chunk = webpackChunkdiscord_app;
-                const req = chunk.push([[Math.random()], {}, (r) => r]);
-                chunk.pop();
-                for (const id in req.c) {
-                    try {
-                        const m = req.c[id] && req.c[id].exports;
-                        if (!m) continue;
-
-                        // Real SP from Discord
-                        if (!sp) {
-                            const spFn =
-                                (m.default && typeof m.default.getSuperPropertiesBase64 === 'function' && m.default.getSuperPropertiesBase64) ||
-                                (typeof m.getSuperPropertiesBase64 === 'function' && m.getSuperPropertiesBase64) ||
-                                null;
-                            if (spFn) {
-                                const val = spFn();
-                                if (val && typeof val === 'string' && val.length > 20) {
-                                    sp = val;
-                                }
-                            }
-                        }
-
-                        // Fingerprint
-                        if (!fingerprint) {
-                            const fpFn =
-                                (m.default && typeof m.default.getFingerprint === 'function' && m.default.getFingerprint) ||
-                                (typeof m.getFingerprint === 'function' && m.getFingerprint) ||
-                                null;
-                            if (fpFn) {
-                                const val = fpFn();
-                                if (val && typeof val === 'string' && val.length > 10) {
-                                    fingerprint = val;
-                                }
-                            }
-                        }
-
-                        // User info
-                        if (!user) {
-                            const uFn =
-                                (m.default && typeof m.default.getCurrentUser === 'function' && m.default.getCurrentUser) ||
-                                (typeof m.getCurrentUser === 'function' && m.getCurrentUser) ||
-                                null;
-                            if (uFn) {
-                                const u = uFn();
-                                if (u && u.id) {
-                                    user = {
-                                        id: String(u.id),
-                                        username: u.username || "",
-                                        global_name: u.global_name || "",
-                                        avatar: u.avatar || ""
-                                    };
-                                }
-                            }
-                        }
-
-                        // Token
-                        if (!token) {
-                            const cand =
-                                (m.default && m.default.getToken && m.default.getToken()) ||
-                                (m.getToken && m.getToken()) ||
-                                null;
-                            if (looksLikeToken(cand)) {
-                                token = String(cand).replace(/^"|"$/g, '');
-                            }
-                        }
-                    } catch (_) {}
-                }
-            } catch (_) {}
-
-            if (!sp) {
-                try { sp = localStorage.getItem('SP'); } catch (_) {}
-            }
-            if (!fingerprint) {
-                try { fingerprint = localStorage.getItem('fingerprint'); } catch (_) {}
-            }
-            if (!fingerprint) {
-                try {
-                    fingerprint = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-                        const r = Math.random() * 16 | 0;
-                        const v = c === 'x' ? r : (r & 0x3 | 0x8);
-                        return v.toString(16);
-                    });
-                } catch (_) {}
-            }
-
-            if (!token) {
-                try {
-                    for (let i = 0; i < localStorage.length; i++) {
-                        const key = localStorage.key(i) || '';
-                        const val = localStorage.getItem(key) || '';
-                        if (!val) continue;
-                        if (val.trim().startsWith('{') || val.trim().startsWith('[')) continue;
-                        if (looksLikeToken(val)) {
-                            token = val.replace(/^"|"$/g, '');
-                            break;
-                        }
-                    }
-                } catch (_) {}
-            }
-
-            return JSON.stringify({
-                authorization: token || "",
-                super_properties: sp || "",
-                fingerprint: fingerprint || "",
-                user: user || null
-            });
-        } catch (e) {
-            return JSON.stringify({
-                authorization: "",
-                super_properties: "",
-                fingerprint: "",
-                user: null,
-                error: String(e)
-            });
-        }
-    })();
-    """
-
-    try:
-        raw = window.evaluate_js(js)
-        if not raw:
-            return {}
-        data = json.loads(raw) if isinstance(raw, str) else raw
-        if not isinstance(data, dict):
-            return {}
-        auth = str(data.get("authorization") or "").strip().replace('"', "")
-        user = data.get("user") if isinstance(data.get("user"), dict) else None
-        if not auth or auth.startswith("{") or "locale" in auth:
-            return {
-                "authorization": "",
-                "super_properties": str(data.get("super_properties") or "").strip(),
-                "fingerprint": str(data.get("fingerprint") or "").strip(),
-                "user": user,
-            }
-        return {
-            "authorization": auth,
-            "super_properties": str(data.get("super_properties") or "").strip(),
-            "fingerprint": str(data.get("fingerprint") or "").strip(),
-            "user": user,
-        }
-    except Exception:
-        return {}
+DEFAULT_BROWSER_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/122.0.0.0 Safari/537.36"
+)
 
 
-def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, Any]:
-    """Open Discord Web and extract session data after login."""
-    if not webview:
-        raise RuntimeError("pywebview is required")
+class ScienceClient:
+    def __init__(
+        self,
+        authorization: str,
+        *,
+        cookie: str = "",
+        super_properties: str = "",
+        fingerprint: str = "",
+        user_agent: str = DEFAULT_BROWSER_UA,
+    ) -> None:
+        if not requests:
+            raise RuntimeError("requests is required")
+        self.authorization = authorization.strip()
+        self.cookie = cookie.strip()
+        self.super_properties = super_properties.strip()
+        self.fingerprint = fingerprint.strip()
+        self.user_agent = user_agent
+        self.analytics_token: str | None = None
+        self._session = requests.Session()
+        self._init_sp()
 
-    result: dict[str, Any] = {}
-    done = threading.Event()
-
-    def try_extract(window: Any) -> None:
-        print("[extract] started, waiting for Discord login/session...")
-        for i in range(max(1, timeout_seconds // 2)):
-            if done.is_set():
-                return
-            data = extract_discord_token_from_webview(window)
-            auth = (data.get("authorization") or "").strip()
-            if auth:
-                time.sleep(2)
-                data2 = extract_discord_token_from_webview(window)
-                if (data2.get("super_properties") or "") and (data2.get("fingerprint") or ""):
-                    data = data2
-                else:
-                    for k in ("super_properties", "fingerprint", "user"):
-                        if not data.get(k) and data2.get(k):
-                            data[k] = data2[k]
-                    if len(data2.get("super_properties") or "") > len(data.get("super_properties") or ""):
-                        data["super_properties"] = data2["super_properties"]
-                    if len(data2.get("fingerprint") or "") > len(data.get("fingerprint") or ""):
-                        data["fingerprint"] = data2["fingerprint"]
-                print(
-                    f"[extract] token OK. "
-                    f"SP={len(data.get('super_properties',''))} "
-                    f"FP={len(data.get('fingerprint',''))}"
-                )
-                result.update(data)
-                done.set()
-                try:
-                    window.destroy()
-                except Exception:
-                    pass
-                return
-            if i % 5 == 0:
-                print(f"[extract] still waiting... ({i * 2}s)")
-            time.sleep(2)
-
-        print("[extract] timeout, no valid session found; closing login window")
-        done.set()
+    def _decode_sp(self):
+        if not self.super_properties:
+            return None
         try:
-            window.destroy()
+            decoded = base64.b64decode(self.super_properties).decode("utf-8")
+            result = json.loads(decoded)
+            if isinstance(result, dict):
+                return result
+        except Exception:
+            pass
+        try:
+            result = json.loads(self.super_properties)
+            if isinstance(result, dict):
+                return result
+        except Exception:
+            pass
+        return None
+
+    def _generate_sp(self) -> str:
+        sp_data = {
+            "os": "Windows",
+            "browser": "Chrome",
+            "device": "",
+            "system_locale": "en-US",
+            "browser_user_agent": self.user_agent,
+            "browser_version": "122.0.0.0",
+            "os_version": "10.0.26100",
+            "release_channel": "stable",
+            "client_build_number": 388773,
+            "client_event_source": None,
+        }
+        return base64.b64encode(json.dumps(sp_data).encode("utf-8")).decode("utf-8")
+
+    def _init_sp(self) -> None:
+        sp_data = self._decode_sp()
+        if sp_data is None:
+            self.super_properties = self._generate_sp()
+            sp_data = self._decode_sp()
+        if not isinstance(sp_data, dict):
+            return
+        real_ua = sp_data.get("browser_user_agent")
+        if real_ua and isinstance(real_ua, str) and len(real_ua) > 20:
+            self.user_agent = real_ua
+        # NOTE: We do NOT add desktop-only fields to SP.
+        # The session was created from a web browser, so SP must match web format.
+        try:
+            encoded = base64.b64encode(json.dumps(sp_data).encode("utf-8")).decode("utf-8")
+            self.super_properties = encoded
         except Exception:
             pass
 
-    def on_loaded() -> None:
-        wins = list(getattr(webview, "windows", []) or [])
-        if not wins:
-            return
-        threading.Thread(target=try_extract, args=(wins[-1],), daemon=True).start()
+    def _headers(self) -> dict[str, str]:
+        headers = {
+            "Authorization": self.authorization,
+            "Content-Type": "application/json",
+            "User-Agent": self.user_agent,
+            "Accept": "*/*",
+            "Origin": "https://discord.com",
+            "Referer": "https://discord.com/channels/@me",
+            "X-Discord-Locale": "en-US",
+            "X-Discord-Timezone": "Asia/Riyadh",
+        }
+        if self.super_properties:
+            headers["X-Super-Properties"] = self.super_properties
+        if self.fingerprint:
+            headers["X-Fingerprint"] = self.fingerprint
+        if self.cookie:
+            headers["Cookie"] = self.cookie
+        return headers
 
-    webview.create_window(
-        "Discord Login — SB3 Badge",
-        "https://discord.com/app",
-        width=1100,
-        height=750,
-        text_select=True,
-    )
+    def fetch_analytics_token(self) -> str:
+        resp = self._session.get(ME_ANALYTICS_URL, headers=self._headers(), timeout=15)
+        if resp.status_code == 401:
+            raise RuntimeError(f"401 Unauthorized (token/UA mismatch): {resp.text[:200]}")
+        if resp.status_code == 403:
+            raise RuntimeError(f"403 Forbidden (Cloudflare/session): {resp.text[:200]}")
+        if resp.status_code != 200:
+            raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:200]}")
+        data = resp.json()
+        token = data.get("analytics_token")
+        if not token:
+            raise RuntimeError("missing_analytics_token: Enable 'Use data to personalize my Discord experience' in Privacy settings.")
+        self.analytics_token = token
+        return token
 
-    wins = list(getattr(webview, "windows", []) or [])
-    if not wins:
-        raise RuntimeError("Discord login window could not be created")
-    window = wins[-1]
-    window.events.loaded += on_loaded
+    def post_events(self, events: list[dict[str, Any]]) -> int:
+        if not self.analytics_token:
+            self.fetch_analytics_token()
+        if not events:
+            return 204
+        payload = {"token": self.analytics_token, "events": events}
+        for attempt in range(3):
+            resp = self._session.post(
+                SCIENCE_URL,
+                headers=self._headers(),
+                data=json.dumps(payload),
+                timeout=20,
+            )
+            if resp.status_code in (200, 204):
+                return resp.status_code
+            elif resp.status_code == 429:
+                time.sleep(random.uniform(3.0, 6.0))
+                continue
+            elif resp.status_code == 401:
+                raise RuntimeError(f"401 Unauthorized in post_events: {resp.text[:200]}")
+            elif resp.status_code == 403:
+                raise RuntimeError(f"403 Forbidden in post_events: {resp.text[:200]}")
+            else:
+                raise RuntimeError(f"science failed: HTTP {resp.status_code} -> {resp.text[:300]}")
+        return 429
 
-    def close_on_timeout() -> None:
-        if done.is_set():
-            return
-        print("[extract] timeout before a session was found; closing login window")
-        done.set()
+    @staticmethod
+    def _generate_stable_fingerprint(app_id: str) -> str:
+        return hashlib.md5(f"sb3_{app_id}_fp".encode()).hexdigest()
+
+    @staticmethod
+    def build_launch_and_heartbeat(
+        application_id: str,
+        *,
+        duration_ms: int,
+        started_at: int | None = None,
+    ) -> list[dict[str, Any]]:
+        now = int(time.time() * 1000)
+        started = started_at or (now - duration_ms)
+        fingerprint = ScienceClient._generate_stable_fingerprint(application_id)
+        session_id = str(uuid.uuid4())
+        launch_props = {
+            "application_id": str(application_id),
+            "client_track_timestamp": started,
+            "client_send_timestamp": now,
+            "duration_tracked_ms": 0,
+            "executable_fingerprint": fingerprint,
+            "client_heartbeat_session_id": session_id,
+        }
+        heartbeat_props = {
+            "application_id": str(application_id),
+            "client_track_timestamp": started,
+            "client_send_timestamp": now,
+            "duration_tracked_ms": int(duration_ms),
+            "executable_fingerprint": fingerprint,
+            "client_heartbeat_session_id": session_id,
+        }
+        return [
+            {"type": "launch_game", "properties": launch_props},
+            {"type": "running_game_heartbeat", "properties": heartbeat_props},
+        ]
+
+    def claim_playtime_batched(
+        self,
+        games: list[dict[str, Any]],
+        *,
+        total_hours: float,
+        target_duration_seconds: float,
+        progress_callback: Callable[[int, int], None] | None = None,
+        game_callback: Callable[[str, float], None] | None = None,
+        stop_check: Callable[[], bool] | None = None,
+    ) -> int:
+        if total_hours <= 0 or not games:
+            return 0
+        valid_games = [(g, str(g.get("id") or "")) for g in games if str(g.get("id") or "")]
+        unique_games = list({app_id: g for g, app_id in valid_games}.values())
+        if not unique_games:
+            return 0
+        started_time = time.monotonic()
+        sent_hours = 0.0
+        sent_events = 0
+        chunk_size = 50
+        while sent_hours < total_hours:
+            if stop_check and stop_check():
+                break
+            events = []
+            for _ in range(chunk_size):
+                if sent_hours >= total_hours:
+                    break
+                game = random.choice(unique_games)
+                app_id = str(game.get("id"))
+                event_hours = random.uniform(10.0, 20.0)
+                if sent_hours + event_hours > total_hours:
+                    event_hours = total_hours - sent_hours
+                duration_ms = int(event_hours * 3600 * 1000)
+                events.extend(self.build_launch_and_heartbeat(app_id, duration_ms=duration_ms))
+                if game_callback:
+                    game_callback(app_id, event_hours)
+                sent_hours += event_hours
+                sent_events += 1
+            if events:
+                self.post_events(events)
+                if progress_callback:
+                    progress_callback(int(sent_hours), int(total_hours))
+            if sent_hours < total_hours:
+                elapsed_time = time.monotonic() - started_time
+                remaining_ratio = (total_hours - sent_hours) / total_hours
+                expected_remaining_time = target_duration_seconds * remaining_ratio
+                remaining_chunks_estimate = max(1, (total_hours - sent_hours) / 15.0 / chunk_size)
+                ideal_sleep = expected_remaining_time / remaining_chunks_estimate
+                jitter = random.uniform(-0.2, 0.2) * ideal_sleep
+                sleep_time = max(0.5, ideal_sleep + jitter)
+                deadline = time.monotonic() + sleep_time
+                while time.monotonic() < deadline:
+                    if stop_check and stop_check():
+                        break
+                    time.sleep(0.1)
+        return sent_events
+
+    def claim_variety_batched(
+        self,
+        games: list[dict[str, Any]],
+        *,
+        max_games: int = 100,
+        target_duration_seconds: float = 30.0,
+        progress_callback: Callable[[int, int], None] | None = None,
+        stop_check: Callable[[], bool] | None = None,
+    ) -> int:
+        if not games:
+            return 0
+        target_games = games[:max_games]
+        valid_games = [(g, str(g.get("id") or "")) for g in target_games if str(g.get("id") or "")]
+        if not valid_games:
+            return 0
+        interval = max(1.0, target_duration_seconds / max(1, len(valid_games) - 1))
+        started = time.monotonic()
+        for index, (game, app_id) in enumerate(valid_games):
+            if index > 0:
+                deadline = started + (interval * index)
+                while deadline > time.monotonic():
+                    if stop_check and stop_check():
+                        return index
+                    time.sleep(min(0.1, deadline - time.monotonic()))
+            if stop_check and stop_check():
+                return index
+            events = self.build_launch_and_heartbeat(app_id, duration_ms=60_000)
+            self.post_events(events)
+            if progress_callback:
+                progress_callback(index + 1, len(valid_games))
+        return len(valid_games)
+
+    def set_hypesquad(self, house: str) -> bool:
+        house_ids = {"Bravery": 1, "Brilliance": 2, "Balance": 3}
+        house_id = house_ids.get(house)
+        if not house_id:
+            print(f"[HypeSquad] Invalid house: {house}")
+            return False
         try:
-            window.destroy()
-        except Exception:
-            pass
-
-    timer = threading.Timer(max(1, timeout_seconds), close_on_timeout)
-    timer.daemon = True
-    timer.start()
-    try:
-        webview.start(debug=False)
-    finally:
-        timer.cancel()
-    return result
+            resp = self._session.post(
+                HYPESQUAD_URL,
+                headers=self._headers(),
+                data=json.dumps({"house_id": house_id}),
+                timeout=15,
+            )
+            if resp.status_code in (200, 204):
+                print(f"[HypeSquad] {house} OK")
+                return True
+            print(f"[HypeSquad] HTTP {resp.status_code}: {resp.text[:200]}")
+            return False
+        except Exception as e:
+            print(f"[HypeSquad] Exception: {e}")
+            return False
