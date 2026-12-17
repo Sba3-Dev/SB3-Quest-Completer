@@ -12,8 +12,8 @@ except ImportError:
     webview = None
 
 
-def extract_discord_token_from_webview(window) -> dict[str, str]:
-    """Extract authorization token, real Super Properties, fingerprint, and user info."""
+def extract_discord_token_from_webview(window) -> dict[str, Any]:
+    """Extract token, Super Properties, fingerprint, and user info."""
     if not window:
         return {}
 
@@ -35,7 +35,6 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
             let fingerprint = null;
             let user = null;
 
-            // 1) Extract real SP and User from webpackChunkdiscord_app
             try {
                 const chunk = webpackChunkdiscord_app;
                 const req = chunk.push([[Math.random()], {}, (r) => r]);
@@ -45,7 +44,7 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
                         const m = req.c[id] && req.c[id].exports;
                         if (!m) continue;
 
-                        // Real Super Properties Base64
+                        // Real SP from Discord
                         if (!sp) {
                             const spFn =
                                 (m.default && typeof m.default.getSuperPropertiesBase64 === 'function' && m.default.getSuperPropertiesBase64) ||
@@ -59,7 +58,7 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
                             }
                         }
 
-                        // Fingerprint if available
+                        // Fingerprint
                         if (!fingerprint) {
                             const fpFn =
                                 (m.default && typeof m.default.getFingerprint === 'function' && m.default.getFingerprint) ||
@@ -73,7 +72,7 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
                             }
                         }
 
-                        // Current User from store
+                        // User info
                         if (!user) {
                             const uFn =
                                 (m.default && typeof m.default.getCurrentUser === 'function' && m.default.getCurrentUser) ||
@@ -92,7 +91,7 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
                             }
                         }
 
-                        // Token from webpack
+                        // Token
                         if (!token) {
                             const cand =
                                 (m.default && m.default.getToken && m.default.getToken()) ||
@@ -106,7 +105,6 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
                 }
             } catch (_) {}
 
-            // 2) Fallbacks for SP / Fingerprint / Token
             if (!sp) {
                 try { sp = localStorage.getItem('SP'); } catch (_) {}
             }
@@ -140,7 +138,6 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
 
             return JSON.stringify({
                 authorization: token || "",
-                cookie: document.cookie || "",
                 super_properties: sp || "",
                 fingerprint: fingerprint || "",
                 user: user || null
@@ -148,7 +145,6 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
         } catch (e) {
             return JSON.stringify({
                 authorization: "",
-                cookie: "",
                 super_properties: "",
                 fingerprint: "",
                 user: null,
@@ -170,14 +166,12 @@ def extract_discord_token_from_webview(window) -> dict[str, str]:
         if not auth or auth.startswith("{") or "locale" in auth:
             return {
                 "authorization": "",
-                "cookie": str(data.get("cookie") or "").strip(),
                 "super_properties": str(data.get("super_properties") or "").strip(),
                 "fingerprint": str(data.get("fingerprint") or "").strip(),
                 "user": user,
             }
         return {
             "authorization": auth,
-            "cookie": str(data.get("cookie") or "").strip(),
             "super_properties": str(data.get("super_properties") or "").strip(),
             "fingerprint": str(data.get("fingerprint") or "").strip(),
             "user": user,
@@ -207,7 +201,7 @@ def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, Any]:
                 if (data2.get("super_properties") or "") and (data2.get("fingerprint") or ""):
                     data = data2
                 else:
-                    for k in ("super_properties", "fingerprint", "cookie", "user"):
+                    for k in ("super_properties", "fingerprint", "user"):
                         if not data.get(k) and data2.get(k):
                             data[k] = data2[k]
                     if len(data2.get("super_properties") or "") > len(data.get("super_properties") or ""):
@@ -217,8 +211,7 @@ def open_discord_web_for_token(timeout_seconds: int = 180) -> dict[str, Any]:
                 print(
                     f"[extract] token OK. "
                     f"SP={len(data.get('super_properties',''))} "
-                    f"FP={len(data.get('fingerprint',''))} "
-                    f"cookie={len(data.get('cookie',''))}"
+                    f"FP={len(data.get('fingerprint',''))}"
                 )
                 result.update(data)
                 done.set()
