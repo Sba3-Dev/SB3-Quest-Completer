@@ -866,3 +866,26 @@ progress::-webkit-progress-value {
 }
 .badge-error-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .badge-error-actions .primary-button { width: auto !important; padding: 9px 24px !important; margin: 0 !important; }
+/* ═════ [Badges Session Status] ═════ */
+.badges-session-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  margin: 0 0 12px;
+  background: rgba(88, 101, 242, 0.08);
+  border: 1px solid rgba(88, 101, 242, 0.25);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--dim);
+}
+.badges-session-status .sess-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.15);
+}
+.badges-session-status .sess-item.ok { color: var(--success); }
+.badges-session-status .sess-item.missing { color: #faa61a; }
