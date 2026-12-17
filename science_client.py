@@ -78,9 +78,6 @@ class ScienceClient:
             "release_channel": "stable",
             "client_build_number": 388773,
             "client_event_source": None,
-            "launch_signature": "477bea01-90cb-422d-9a38-aaa66ed3e25e",
-            "client_launch_id": str(uuid.uuid4()),
-            "client_heartbeat_session_id": str(uuid.uuid4()),
         }
         return base64.b64encode(json.dumps(sp_data).encode("utf-8")).decode("utf-8")
 
@@ -94,12 +91,8 @@ class ScienceClient:
         real_ua = sp_data.get("browser_user_agent")
         if real_ua and isinstance(real_ua, str) and len(real_ua) > 20:
             self.user_agent = real_ua
-        if "launch_signature" not in sp_data:
-            sp_data["launch_signature"] = "477bea01-90cb-422d-9a38-aaa66ed3e25e"
-        if "client_launch_id" not in sp_data:
-            sp_data["client_launch_id"] = str(uuid.uuid4())
-        if "client_heartbeat_session_id" not in sp_data:
-            sp_data["client_heartbeat_session_id"] = str(uuid.uuid4())
+        # NOTE: We do NOT add desktop-only fields to SP.
+        # The session was created from a web browser, so SP must match web format.
         try:
             encoded = base64.b64encode(json.dumps(sp_data).encode("utf-8")).decode("utf-8")
             self.super_properties = encoded
