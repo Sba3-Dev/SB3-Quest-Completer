@@ -52,7 +52,7 @@ class ScienceClient:
         if not self.super_properties:
             return None
         try:
-            decoded = base64.b64decode(self.super_properties).decode('utf-8')
+            decoded = base64.b64decode(self.super_properties).decode("utf-8")
             result = json.loads(decoded)
             if isinstance(result, dict):
                 return result
@@ -67,7 +67,6 @@ class ScienceClient:
         return None
 
     def _generate_sp(self) -> str:
-        """توليد SP واقعي إذا كان فارغاً (احتياطي)."""
         sp_data = {
             "os": "Windows",
             "browser": "Chrome",
@@ -83,12 +82,11 @@ class ScienceClient:
             "client_launch_id": str(uuid.uuid4()),
             "client_heartbeat_session_id": str(uuid.uuid4()),
         }
-        return base64.b64encode(json.dumps(sp_data).encode('utf-8')).decode('utf-8')
+        return base64.b64encode(json.dumps(sp_data).encode("utf-8")).decode("utf-8")
 
     def _init_sp(self) -> None:
         sp_data = self._decode_sp()
         if sp_data is None:
-            # SP فارغ أو تالف → نولده
             self.super_properties = self._generate_sp()
             sp_data = self._decode_sp()
         if not isinstance(sp_data, dict):
@@ -100,8 +98,10 @@ class ScienceClient:
             sp_data["launch_signature"] = "477bea01-90cb-422d-9a38-aaa66ed3e25e"
         if "client_launch_id" not in sp_data:
             sp_data["client_launch_id"] = str(uuid.uuid4())
+        if "client_heartbeat_session_id" not in sp_data:
+            sp_data["client_heartbeat_session_id"] = str(uuid.uuid4())
         try:
-            encoded = base64.b64encode(json.dumps(sp_data).encode('utf-8')).decode('utf-8')
+            encoded = base64.b64encode(json.dumps(sp_data).encode("utf-8")).decode("utf-8")
             self.super_properties = encoded
         except Exception:
             pass
@@ -148,8 +148,10 @@ class ScienceClient:
         payload = {"token": self.analytics_token, "events": events}
         for attempt in range(3):
             resp = self._session.post(
-                SCIENCE_URL, headers=self._headers(),
-                data=json.dumps(payload), timeout=20,
+                SCIENCE_URL,
+                headers=self._headers(),
+                data=json.dumps(payload),
+                timeout=20,
             )
             if resp.status_code in (200, 204):
                 return resp.status_code
@@ -170,7 +172,10 @@ class ScienceClient:
 
     @staticmethod
     def build_launch_and_heartbeat(
-        application_id: str, *, duration_ms: int, started_at: int | None = None,
+        application_id: str,
+        *,
+        duration_ms: int,
+        started_at: int | None = None,
     ) -> list[dict[str, Any]]:
         now = int(time.time() * 1000)
         started = started_at or (now - duration_ms)
@@ -198,8 +203,11 @@ class ScienceClient:
         ]
 
     def claim_playtime_batched(
-        self, games: list[dict[str, Any]], *,
-        total_hours: float, target_duration_seconds: float,
+        self,
+        games: list[dict[str, Any]],
+        *,
+        total_hours: float,
+        target_duration_seconds: float,
         progress_callback: Callable[[int, int], None] | None = None,
         game_callback: Callable[[str, float], None] | None = None,
         stop_check: Callable[[], bool] | None = None,
@@ -252,8 +260,11 @@ class ScienceClient:
         return sent_events
 
     def claim_variety_batched(
-        self, games: list[dict[str, Any]], *,
-        max_games: int = 100, target_duration_seconds: float = 30.0,
+        self,
+        games: list[dict[str, Any]],
+        *,
+        max_games: int = 100,
+        target_duration_seconds: float = 30.0,
         progress_callback: Callable[[int, int], None] | None = None,
         stop_check: Callable[[], bool] | None = None,
     ) -> int:
