@@ -2,8 +2,6 @@
   'use strict';
 
   // ═════ [01-HEADER] ═════════════════════════════════════════════
-  // بداية IIFE + storage + state + $ + api + text + initials
-  // ══════════════════════════════════════════════════════════════
   const storage = (() => { try { const store = window.localStorage; return { get:(k,f)=>{try{return store.getItem(k)||f}catch(_){return f}}, set:(k,v)=>{try{store.setItem(k,v)}catch(_){}} }; } catch(_) { return { get:(_k,f)=>f, set:()=>{} }; } })();
   const state = { games: [], queue: [], query: '', page: 0, pageSize: 84, theme: storage.get('sb3-theme','red'), user: {}, avatar: '', userCount: null, badgeLoginActive: false, hasSavedSession: false };
   const $ = id => document.getElementById(id);
@@ -12,8 +10,6 @@
   const initials = n => text(n,'SB').trim().split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase() || 'SB';
 
   // ═════ [02-TRANSLATIONS] ═══════════════════════════════════════
-  // كائن الترجمة الكامل (إنجليزي + عربي)
-  // ══════════════════════════════════════════════════════════════
   const TRANSLATIONS = {
     en: { login_desc:'Sign in with your Discord account to continue.', membership_desc:"Join the server to use the app. Verification may take a little longer due to Discord's algorithms.", settings_note:'Customize the app color and check for updates.', updates:'Updates', check_updates:'Check for updates', app_color:'App color', language:'Language', support_desc:'Join the official Discord server for help, updates and community support.', badges_login_hint:'Sign in with Discord to use this feature.', clear_cache:'App data', clear_cache_note:'This deletes all saved data, including login and settings, then restarts the app.', clear_cache_button:'Clear all app data and restart', refresh_progress:'Refresh', refresh_progress_title:'Refresh badge progress' },
     ar: {
@@ -117,10 +113,6 @@
       'Copy':'نسخ', 'OK':'حسناً'
     }
   };
-
-  // ═════ [03-LOCALIZATION] ═══════════════════════════════════════
-  // translated(), AR_TO_EN, localizeDOM, observeLocalization, applyLanguage
-  // ══════════════════════════════════════════════════════════════
   let activeLocale = storage.get('sb3-lang', 'en');
   const AR_TO_EN = Object.fromEntries(Object.entries(TRANSLATIONS.ar).filter(([k,v]) => k !== v && !/^[a-z_]+$/.test(k)).map(([k,v]) => [v,k]));
   function translated(value) {
@@ -190,6 +182,8 @@
     }
     return leading + localized + trailing;
   }
+
+  // ═════ [03-LOCALIZATION] ═══════════════════════════════════════
   const LOCALIZATION_SKIP = '.game-card h3,.queue-info strong,#menu-name,#badges-user-name,#badges-user-handle,.badge-name';
   function localizeTextNode(node) {
     const parent = node?.parentElement;
@@ -247,8 +241,6 @@
   }
 
   // ═════ [04-THEME] ══════════════════════════════════════════════
-  // THEMES + hexRgb + applyTheme
-  // ══════════════════════════════════════════════════════════════
   const THEMES = { white:{accent:'#eeeeee',accent2:'#ffffff',danger:'#5b5b5b',line:'#4a4a4a',card:'#292929',cardHover:'#303030',panel:'#202020',input:'#151515',bg:'#0f0f0f',text:'#f2f2f2',dim:'#d4d4d4',muted:'#969696',success:'#9ac7a2'}, black:{accent:'#8b8f99',accent2:'#c3c7ce',danger:'#3c3f47',line:'#30333a',card:'#202124',cardHover:'#24272d',panel:'#15171b',input:'#0f1013',bg:'#090a0c',text:'#eceef2',dim:'#c5c9d1',muted:'#8f96a3',success:'#9abfa4'}, midnight:{accent:'#238fca',accent2:'#58b8e8',danger:'#263e5a',line:'#233e52',card:'#122b3b',cardHover:'#183750',panel:'#0d1d29',input:'#081720',bg:'#071018',text:'#e9f6ff',dim:'#b9d7e9',muted:'#7ea5b8',success:'#8ac4a0'}, graphite:{accent:'#477fbe',accent2:'#78a7df',danger:'#3a4659',line:'#34485e',card:'#17283a',cardHover:'#0b1118',panel:'#121c28',input:'#0d151f',bg:'#0b1118',text:'#e9f1fb',dim:'#bfd1e7',muted:'#8198b2',success:'#91b99e'}, silver:{accent:'#31a9c1',accent2:'#67d2e2',danger:'#31505a',line:'#2e5962',card:'#173339',cardHover:'#1d424b',panel:'#102326',input:'#0b191b',bg:'#081214',text:'#e9fbfd',dim:'#c1e1e5',muted:'#7ea8ad',success:'#8fc4a0'}, red:{accent:'#8f1d2d',accent2:'#b52a3c',danger:'#3a1017',line:'#4a2530',card:'#151011',cardHover:'#211316',panel:'#0d0b0c',input:'#090808',bg:'#100609',text:'#f4eeee',dim:'#c8b9ba',muted:'#8c797b',success:'#82a98c'}, purple:{accent:'#8f5ac2',accent2:'#bd8ae8',danger:'#442b5e',line:'#49365f',card:'#2a1b3b',cardHover:'#362447',panel:'#1b1026',input:'#120a19',bg:'#0e0915',text:'#f4edff',dim:'#d0bee5',muted:'#9d87b4',success:'#9cc3a4'}, turquoise:{accent:'#36a9a4',accent2:'#69d4c8',danger:'#285650',line:'#285953',card:'#163733',cardHover:'#1d4542',panel:'#0e2422',input:'#091614',bg:'#071211',text:'#e8fffc',dim:'#b8ded8',muted:'#7eaaa4',success:'#91c6a0'} };
   const hexRgb = v => { const hex=String(v||'').replace('#',''); return /^[0-9a-f]{6}$/i.test(hex)?`${parseInt(hex.slice(0,2),16)},${parseInt(hex.slice(2,4),16)},${parseInt(hex.slice(4,6),16)}`:'199,46,73'; };
   function applyTheme(name) {
@@ -267,8 +259,6 @@
   }
 
   // ═════ [05-UI_HELPERS] ═════════════════════════════════════════
-  // toast, showScreen, setMembershipBusy, setLoginBusy, setHasSavedSession, setAvatar, setUserCount
-  // ══════════════════════════════════════════════════════════════
   function toast(m) {
     const el = $('toast'); el.textContent = translated(m); el.classList.add('show');
     clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove('show'), 2400);
@@ -316,8 +306,6 @@
   }
 
   // ═════ [06-LIBRARY_QUEUE] ══════════════════════════════════════
-  // renderGames, addQueue, formatElapsed, tickRunningTimers, renderQueue, setGames
-  // ══════════════════════════════════════════════════════════════
   function renderGames() {
     const grid = $('game-grid'), q = state.query.trim().toLowerCase();
     const src = q ? state.games : state.games.filter(x => x.hasIcon);
@@ -416,8 +404,6 @@
   }
 
   // ═════ [07-BOOTSTRAP] ══════════════════════════════════════════
-  // bootstrap()
-  // ══════════════════════════════════════════════════════════════
   function bootstrap(data) {
     if (!data) return;
     state.hasSavedSession = Boolean(data.has_saved_session ?? data.authenticated);
@@ -435,8 +421,6 @@
   }
 
   // ═════ [08-HEALTH_CHECK] ═══════════════════════════════════════
-  // health check system + membership polling + updates
-  // ══════════════════════════════════════════════════════════════
   let healthInFlight = null;
   let healthRequestGeneration = 0;
   let membershipPollingActive = false;
@@ -449,7 +433,6 @@
   let startupHealthResolved = false;
   let startupReleaseTimer = null;
   let pendingHealth = null;
-
   function resetToLoginAfterTimeout() {
     showScreen(state.hasSavedSession ? 'main' : 'login');
     const status = $('auth-status');
@@ -557,8 +540,6 @@
   function showSupport() { $('support-modal').hidden = false; $('account-menu').hidden = true; }
 
   // ═════ [09-BADGE_STATE] ════════════════════════════════════════
-  // badgeSelection + كل متغيرات نظام الشارات + badgeRafId
-  // ══════════════════════════════════════════════════════════════
   const badgeSelection = { variety: null, time: null, hypesquad: null };
   let badgeLoggedIn = false;
   let badgeRunning = false;
@@ -574,11 +555,9 @@
   let badgeRunSnapshot = null;
   let badgeRunSummary = null;
   let badgeRafId = null;
+  let badgeWebUser = null; // Logged-in web account (for badge panel header)
 
   // ═════ [10-BADGE_ERROR_MODAL] ══════════════════════════════════
-  // BADGE_ERROR_MESSAGES + classifyBadgeError + friendlyBadgeError
-  // + showBadgeErrorModal + closeBadgeErrorModal + copyBadgeErrorDetails
-  // ══════════════════════════════════════════════════════════════
   const BADGE_ERROR_MESSAGES = {
     en: {
       missing_auth: 'No Discord session found. Please sign in to Discord Web again.',
@@ -692,9 +671,6 @@
   }
 
   // ═════ [11-BADGE_META_CONFIRM] ═════════════════════════════════
-  // updateBadgeMeta, badgeSelectionEntries, badgeCompletionRequests,
-  // renderBadgeConfirmation, showBadgeConfirmation, cancelBadgeConfirmation
-  // ══════════════════════════════════════════════════════════════
   function updateBadgeMeta(section) {
     const meta = $(section + '-meta'); if (!meta) return;
     const sel = badgeSelection[section];
@@ -806,8 +782,6 @@
   }
 
   // ═════ [12-BADGE_PROGRESS_RENDER] ══════════════════════════════
-  // renderBadgeProgressSections
-  // ══════════════════════════════════════════════════════════════
   function renderBadgeProgressSections() {
     const list = $('badge-progress-sections');
     if (!list) return;
@@ -840,8 +814,6 @@
   }
 
   // ═════ [13-BADGE_INLINE_APPLY] ═════════════════════════════════
-  // showBadgeInlineError, showBadgeLoginError, earnedBadgeValue, applyBadgeCompletionState
-  // ══════════════════════════════════════════════════════════════
   function showBadgeInlineError(message) {
     const status = $('badges-status');
     if (!status) return;
@@ -918,8 +890,6 @@
   }
 
   // ═════ [14-BADGE_CUSTOM_TILES_CAROUSELS] ══════════════════════
-  // addCustomBadge, bindBadgeTiles, setupBadgeCarousels
-  // ══════════════════════════════════════════════════════════════
   function addCustomBadge(section) {
     const group = document.querySelector(`.badge-group[data-section="${section}"]`);
     const input = $(`${section}-custom-input`);
@@ -1027,8 +997,6 @@
   }
 
   // ═════ [15-BADGE_STATUS_SCAN] ══════════════════════════════════
-  // updateBadgesStatus, updateBadgesUserInfo, scanAccountBadges
-  // ══════════════════════════════════════════════════════════════
   function updateBadgesStatus() {
     const count = [badgeSelection.variety, badgeSelection.time, badgeSelection.hypesquad].filter(Boolean).length;
     const status = $('badges-status');
@@ -1040,13 +1008,19 @@
     status.textContent = translated(count === 0 ? 'Select at least one badge to start.' : `Ready: ${count} section(s) selected.`);
   }
   function updateBadgesUserInfo() {
-    const user = state.user || {};
+    const user = badgeWebUser || state.user || {};
     const name = user.global_name || user.username || translated('User');
     const handle = user.username ? '@' + user.username : '';
     const ne = $('badges-user-name'), he = $('badges-user-handle'), ae = $('badges-user-avatar');
     if (ne) ne.textContent = name;
     if (he) he.textContent = handle;
-    if (ae && state.avatar) ae.src = state.avatar;
+    if (ae) {
+      if (badgeWebUser && badgeWebUser.avatar_url) {
+        ae.src = badgeWebUser.avatar_url;
+      } else if (state.avatar) {
+        ae.src = state.avatar;
+      }
+    }
   }
   async function scanAccountBadges(manual = false) {
     if (badgeScanInProgress) return;
@@ -1088,10 +1062,9 @@
   }
 
   // ═════ [16-BADGE_PANELS_LOGIN] ═════════════════════════════════
-  // showBadgeLoginPanel, showBadgeSelectPanel, showBadges, loginDiscordWeb, onBadgeLoginResult
-  // ══════════════════════════════════════════════════════════════
   function showBadgeLoginPanel() {
     badgeLoggedIn = false;
+    badgeWebUser = null;
     $('refresh-badges').hidden = true;
     $('badges-login-panel').hidden = false;
     $('badges-select-panel').hidden = true;
@@ -1105,6 +1078,7 @@
     $('badges-select-panel').hidden = false;
     const loginError = $('badges-login-status');
     if (loginError) { loginError.hidden = true; loginError.textContent = ''; }
+    updateBadgesUserInfo();
     updateBadgesStatus();
     setupBadgeCarousels();
     void scanAccountBadges();
@@ -1157,9 +1131,19 @@
     state.badgeLoginActive = false;
     document.body.classList.remove('badge-login-active');
     if (result?.ok) {
+      if (result.user && result.user.id) {
+        badgeWebUser = {
+          id: result.user.id,
+          username: result.user.username || '',
+          global_name: result.user.global_name || '',
+          avatar_url: result.avatar_url || ''
+        };
+      }
+      updateBadgesUserInfo();
       showBadgeSelectPanel();
       toast('Logged in to Discord Web');
     } else {
+      badgeWebUser = null;
       showBadgeLoginPanel();
       const error = result?.error || 'unknown';
       if (error === 'empty_token') showBadgeLoginError('Discord sign-in could not be confirmed. Close the Discord window and try again.');
@@ -1171,9 +1155,6 @@
   }
 
   // ═════ [17-BADGE_TIMING_BUTTON] ════════════════════════════════
-  // setBadgeButton, formatBadgeDuration, clearBadgeCountdown, refreshBadgeCountdown,
-  // formatBadgeAmount, formatBadgePercentage
-  // ══════════════════════════════════════════════════════════════
   function setBadgeButton(mode) {
     const btn = $('badges-action-btn');
     if (!btn) return;
@@ -1226,8 +1207,6 @@
   }
 
   // ═════ [18-BADGE_SMOOTH_PROGRESS] ══════════════════════════════
-  // startBadgeSmoothProgress, stopBadgeSmoothProgress, updateBadgeOverallProgress
-  // ══════════════════════════════════════════════════════════════
   function startBadgeSmoothProgress() {
     if (badgeRafId) cancelAnimationFrame(badgeRafId);
     const tick = () => {
@@ -1265,8 +1244,6 @@
   }
 
   // ═════ [19-BADGE_RESET] ════════════════════════════════════════
-  // resetBadgeChoices, resetBadgeRunView
-  // ══════════════════════════════════════════════════════════════
   function resetBadgeChoices() {
     badgeSelection.variety = null;
     badgeSelection.time = null;
@@ -1312,8 +1289,6 @@
   }
 
   // ═════ [20-BADGE_UPDATE_PLAN] ══════════════════════════════════
-  // window.updateBadgePlan
-  // ══════════════════════════════════════════════════════════════
   window.updateBadgePlan = function(plan) {
     if (!Array.isArray(plan) || !plan.length) return;
     const area = $('badges-progress-area');
@@ -1349,8 +1324,6 @@
   };
 
   // ═════ [21-BADGE_COMPLETION_START] ═════════════════════════════
-  // startBadgeCompletion, cancelBadgeCompletion, onBadgeActionClick
-  // ══════════════════════════════════════════════════════════════
   function startBadgeCompletion(confirmedSelection = badgeConfirmationSelection) {
     const bridge = api();
     if (!bridge?.start_badge_completion) { cancelBadgeConfirmation(); showBadgeInlineError('Bridge not ready.'); return; }
@@ -1442,8 +1415,6 @@
   }
 
   // ═════ [22-BADGE_CALLBACKS] ════════════════════════════════════
-  // window.updateBadgeProgress, window.showBadgeError, window.badgeCompletionDone
-  // ══════════════════════════════════════════════════════════════
   window.updateBadgeProgress = function(update) {
     if (!update || typeof update !== 'object') return;
     const section = update.section;
@@ -1507,7 +1478,7 @@
 
     const showSuccessToast = badgeRunSummary.status === 'success' && allSubmitted;
 
-    // ⚠️ حفظ الملخص قبل resetBadgeRunView
+    // Save summary before resetBadgeRunView clears badgeRunSummary
     const finalSummary = {
       status: badgeRunSummary.status,
       error: badgeRunSummary.error,
@@ -1516,7 +1487,6 @@
       sections: { ...badgeRunSummary.sections },
     };
 
-    // إذا partial وما فيه error، حط error='partial' عشان تفتح نافذة الخطأ
     if (finalSummary.status === 'partial' && !finalSummary.error) {
       finalSummary.error = 'partial';
       finalSummary.error_stage = finalSummary.error_stage || 'partial_completion';
@@ -1536,8 +1506,6 @@
   };
 
   // ═════ [23-ACTION_CLEAR_DATA] ══════════════════════════════════
-  // action, requestClearAppDataConfirmation, closeClearAppDataConfirmation, clearAppDataAndRestart
-  // ══════════════════════════════════════════════════════════════
   function action(name) {
     if (name === 'logout') { $('logout-modal').hidden = false; $('account-menu').hidden = true; }
     else if (name === 'support') showSupport();
@@ -1578,8 +1546,6 @@
   }
 
   // ═════ [24-EVENT_BINDINGS] ═════════════════════════════════════
-  // كل مستمعي الأحداث
-  // ══════════════════════════════════════════════════════════════
   $('search').addEventListener('input', e => { state.query = e.target.value; state.page = 0; renderGames(); });
   $('load-more').addEventListener('click', () => { state.page++; renderGames(); });
   $('stop-all').addEventListener('click', () => { api()?.stop_all?.(); state.queue.forEach(x => x.running = false); renderQueue(); });
@@ -1654,8 +1620,6 @@
   $('window-close').onclick = () => api()?.close_window?.();
 
   // ═════ [25-GLOBAL_DRAG] ════════════════════════════════════════
-  // السحب من أي مكان ميت
-  // ══════════════════════════════════════════════════════════════
   let dragState = null;
   const NON_DRAG = 'button, input, select, textarea, a, label, [contenteditable="true"], .badge-tile, .game-card, .queue-item, .window-controls, .account-menu, .theme-choice, .modal-backdrop, progress, video, audio, iframe, [data-no-drag], .badge-nav-arrow';
   document.addEventListener('mousedown', e => {
@@ -1676,8 +1640,6 @@
   document.addEventListener('mouseup', () => { dragState = null; });
 
   // ═════ [26-EXPORT_INIT] ════════════════════════════════════════
-  // window.sb3Web + استدعاءات البدء + pywebviewready
-  // ══════════════════════════════════════════════════════════════
   window.sb3Web = {
     bootstrap, setGames,
     setQueue: q => { state.queue = q || []; renderQueue(); },
