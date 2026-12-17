@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 BADGE_VARIETY_GAMES_PER_SECOND = 10.0
-BADGE_TIME_HOURS_PER_SECOND = 41.67
+BADGE_TIME_HOURS_PER_SECOND = 41.67  # 5000 hours -> ~120 seconds (2 minutes)
 BADGE_TIME_HOURS_PER_BATCH = 8
 BADGE_VARIETY_BATCH_SIZE = 10
 BADGE_VARIETY_MAX_GAMES = 100
@@ -101,9 +101,16 @@ def _badge_workload_plan(
             batches = max(1, (target + BADGE_TIME_HOURS_PER_BATCH - 1) // BADGE_TIME_HOURS_PER_BATCH)
             seconds = target / BADGE_TIME_HOURS_PER_SECOND
         planned.append((seconds, {
-            "type": stype, "value": value, "goal": goal, "earned": earned,
-            "requested": requested, "target": target, "executable": target,
-            "unit": unit, "batches": batches, "estimated_seconds": round(seconds, 1),
+            "type": stype,
+            "value": value,
+            "goal": goal,
+            "earned": earned,
+            "requested": requested,
+            "target": target,
+            "executable": target,
+            "unit": unit,
+            "batches": batches,
+            "estimated_seconds": round(seconds, 1),
         }))
     planned.sort(key=lambda item: item[0])
     return [item[1] for item in planned]
@@ -177,30 +184,12 @@ class WebRuntime:
         self._badge_login_session_file: Path | None = None
         self.tray_icon = None
         self._badge_session_file = self.mina.application_data_dir() / "badge_session.json"
-        self._load_badge_session()
-
-    def _load_badge_session(self) -> None:
-        try:
-            if self._badge_session_file.exists():
-                data = json.loads(self._badge_session_file.read_text(encoding="utf-8"))
-                if isinstance(data, dict) and (data.get("authorization") or "").strip():
-                    self._discord_web_session = data
-                    print(f"[Badge] Loaded saved session (SP={len(data.get('super_properties',''))} FP={len(data.get('fingerprint',''))})")
-        except Exception as exc:
-            print(f"[Badge] Failed to load saved session: {exc}")
-
-    def _save_badge_session(self, session: dict) -> None:
-        try:
-            self._badge_session_file.parent.mkdir(parents=True, exist_ok=True)
-            self._badge_session_file.write_text(json.dumps(session, ensure_ascii=False), encoding="utf-8")
-            print("[Badge] Session saved to disk")
-        except Exception as exc:
-            print(f"[Badge] Failed to save session: {exc}")
+        # Session is memory-only; remove any leftover file from previous versions.
+        self._clear_badge_session()
 
     def _clear_badge_session(self) -> None:
         try:
             self._badge_session_file.unlink(missing_ok=True)
-            print("[Badge] Session cleared from disk")
         except Exception:
             pass
 
@@ -856,7 +845,14 @@ class WebRuntime:
         try:
             client = ScienceClient(auth, cookie=cookie, super_properties=sp, fingerprint=fp)
             client.fetch_analytics_token()
-            batches = client.claim_playtime(games, hours_per_game=50.0)
+            if hasattr(client, "claim_playtime"):
+                batches = client.claim_playtime(games, hours_per_game=50.0)
+            else:
+                batches = client.claim_playtime_batched(
+                    games,
+                    total_hours=50.0 * len(games),
+                    target_duration_seconds=60.0,
+                )
             return {"ok": True, "batches": batches, "games": len(games)}
         except Exception as e:
             return {"ok": False, "error": str(e)}
@@ -980,21 +976,66 @@ class WebRuntime:
                 session = result.get("session") or {}
                 if (session.get("authorization") or "").strip():
                     self._discord_web_session = session
-                    self._save_badge_session(session)
-                    self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': True})})")
+                    self._clear_badge_session()
+
+                    # Fetch web user info for badges header
+                    user_info = session.get("user") if isinstance(session.get("user"), dict) else None
+                    avatar_url = ""
+                    try:
+                        if requests:
+                            headers = {
+                                "Authorization": session.get("authorization", "").strip(),
+                                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                                "Accept": "*/*",
+                                "Origin": "https://discord.com",
+                                "Referer": "https://discord.com/channels/@me",
+                            }
+                            if session.get("super_properties"):
+                                headers["X-Super-Properties"] = session["super_properties"]
+                            if session.get("fingerprint"):
+                                headers["X-Fingerprint"] = session["fingerprint"]
+                            if session.get("cookie"):
+                                headers["Cookie"] = session["cookie"]
+                            r = requests.get("https://discord.com/api/v9/users/@me", headers=headers, timeout=15)
+                            if r.status_code == 200:
+                                me = r.json()
+                                user_info = {
+                                    "id": str(me.get("id") or ""),
+                                    "username": me.get("username") or "",
+                                    "global_name": me.get("global_name") or "",
+                                    "avatar": me.get("avatar") or "",
+                                }
+                    except Exception as exc:
+                        print(f"[Badge login] user fetch failed: {exc}")
+
+                    if isinstance(user_info, dict) and user_info.get("id"):
+                        uid = str(user_info.get("id"))
+                        ahash = str(user_info.get("avatar") or "")
+                        if ahash:
+                            ext = "gif" if ahash.startswith("a_") else "png"
+                            avatar_url = f"https://cdn.discordapp.com/avatars/{uid}/{ahash}.{ext}?size=128"
+                        else:
+                            idx = ((int(uid) >> 22) % 6) if uid.isdigit() else 0
+                            avatar_url = f"https://cdn.discordapp.com/embed/avatars/{idx}.png?size=128"
+
+                    self._evaluate(
+                        f"window.sb3Web.onBadgeLoginResult({self._json({'ok': True, 'user': user_info, 'avatar_url': avatar_url})})"
+                    )
                 else:
                     self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': 'empty_token'})})")
             else:
                 err = result.get("error", "unknown")
                 trace = result.get("trace", "")
                 print(f"[Badge login] Error: {err}")
-                if trace: print(trace)
+                if trace:
+                    print(trace)
                 self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': err})})")
         except Exception as e:
             self._evaluate(f"window.sb3Web.onBadgeLoginResult({self._json({'ok': False, 'error': str(e)})})")
         finally:
             try:
-                if session_file: session_file.unlink(missing_ok=True)
+                if session_file:
+                    session_file.unlink(missing_ok=True)
             except OSError:
                 pass
             self._badge_login_session_file = None
@@ -1004,6 +1045,7 @@ class WebRuntime:
         auth = (session.get("authorization") or "").strip()
         cookie = (session.get("cookie") or "").strip()
         sp = (session.get("super_properties") or "").strip()
+        fp = (session.get("fingerprint") or "").strip()
         if not auth:
             return {"ok": False, "error": "not_authenticated"}
         if not requests:
@@ -1021,6 +1063,8 @@ class WebRuntime:
             headers["Cookie"] = cookie
         if sp:
             headers["X-Super-Properties"] = sp
+        if fp:
+            headers["X-Fingerprint"] = fp
 
         try:
             r = requests.get("https://discord.com/api/v9/users/@me", headers=headers, timeout=15)
@@ -1140,15 +1184,21 @@ class WebRuntime:
                 "hypesquad": hypesquad,
                 "catalog_error": catalog_error,
                 "variety": {
-                    "earned": variety_earned_val, "pending": variety_pending,
-                    "remaining": variety_remaining, "next_threshold": variety_next_threshold,
-                    "sent_max": sent_variety_max, "tiers_earned": variety_earned_tiers,
+                    "earned": variety_earned_val,
+                    "pending": variety_pending,
+                    "remaining": variety_remaining,
+                    "next_threshold": variety_next_threshold,
+                    "sent_max": sent_variety_max,
+                    "tiers_earned": variety_earned_tiers,
                     "tiers_total": variety_total_tiers,
                 },
                 "time": {
-                    "earned": time_earned_val, "pending": time_pending,
-                    "remaining": time_remaining, "next_threshold": time_next_threshold,
-                    "sent_total": sent_time_total, "tiers_earned": time_earned_tiers,
+                    "earned": time_earned_val,
+                    "pending": time_pending,
+                    "remaining": time_remaining,
+                    "next_threshold": time_next_threshold,
+                    "sent_total": sent_time_total,
+                    "tiers_earned": time_earned_tiers,
                     "tiers_total": time_total_tiers,
                 },
             }
@@ -1215,8 +1265,12 @@ class WebRuntime:
         error = None
         error_stage = None
         diagnostics = {
-            "auth_present": False, "cookie_len": 0, "sp_len": 0, "fp_len": 0,
-            "games_loaded": 0, "analytics_token_fetched": False,
+            "auth_present": False,
+            "cookie_len": 0,
+            "sp_len": 0,
+            "fp_len": 0,
+            "games_loaded": 0,
+            "analytics_token_fetched": False,
         }
 
         def report(stype: str, completed: float, eta_seconds: float, state: str = "running") -> None:
@@ -1227,9 +1281,13 @@ class WebRuntime:
             result["remaining"] = int(requested - value) if (requested - value).is_integer() else round(requested - value, 1)
             result["state"] = state
             self._send_badge_progress(
-                stype, result["completed"], result["requested"],
-                max(0.0, float(eta_seconds)), result["unit"],
-                result["executable"], state,
+                stype,
+                result["completed"],
+                result["requested"],
+                max(0.0, float(eta_seconds)),
+                result["unit"],
+                result["executable"],
+                state,
             )
 
         def finish() -> None:
@@ -1253,8 +1311,11 @@ class WebRuntime:
                 elif item["state"] == "running":
                     item["state"] = "partial"
             self._send_badge_complete({
-                "status": status, "sections": list(results.values()),
-                "error": error, "error_stage": error_stage, "diagnostics": diagnostics,
+                "status": status,
+                "sections": list(results.values()),
+                "error": error,
+                "error_stage": error_stage,
+                "diagnostics": diagnostics,
             })
 
         stage = "prepare"
@@ -1309,7 +1370,7 @@ class WebRuntime:
                         else:
                             results[stype]["state"] = "failed"
                             report(stype, 0, 0, "failed")
-                            print(f"[Badge] HypeSquad failed, continuing to next section...")
+                            print("[Badge] HypeSquad failed, continuing to next section...")
                     except Exception as hsq_exc:
                         print(f"[Badge] HypeSquad exception: {hsq_exc}")
                         results[stype]["state"] = "failed"
@@ -1388,10 +1449,14 @@ class WebRuntime:
 
     def _send_badge_progress(self, section, completed, requested, eta_seconds, unit="", executable=None, state="running") -> None:
         payload = self._json({
-            "section": section, "completed": completed, "requested": requested,
+            "section": section,
+            "completed": completed,
+            "requested": requested,
             "executable": requested if executable is None else executable,
-            "remaining": max(0, requested - completed), "eta_seconds": eta_seconds,
-            "unit": unit, "state": state,
+            "remaining": max(0, requested - completed),
+            "eta_seconds": eta_seconds,
+            "unit": unit,
+            "state": state,
         })
         self._evaluate(f"window.updateBadgeProgress({payload})")
 
@@ -1406,6 +1471,8 @@ class WebRuntime:
 
     def close(self) -> None:
         self.closed = True
+        self._discord_web_session = None
+        self._clear_badge_session()
         self.stop_all()
         self.stop_badge_completion()
         try:
@@ -1455,7 +1522,8 @@ class WebRuntime:
                     "id": g.get("id"),
                     "name": g.get("_public_name") or g.get("name"),
                     "platform": (g.get("_platforms") or [None])[0],
-                    "icon": icon, "has_icon": bool(icon),
+                    "icon": icon,
+                    "has_icon": bool(icon),
                 })
             return result
 
